@@ -1,0 +1,1876 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NatureMetrics Pricing Calculator</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f3f4f6; min-height: 100vh; }
+    input[type=checkbox] { accent-color: #1B4332; width: 15px; height: 15px; cursor: pointer; flex-shrink: 0; }
+    input[type=radio]    { accent-color: #1B4332; cursor: pointer; }
+    input[type=number]::-webkit-inner-spin-button { opacity: 0.4; }
+    .card { background: white; border-radius: 10px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+    .tier-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .tier-table th { padding: 4px 8px; text-align: left; color: #9ca3af; font-weight: 500; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; border-bottom: 1px solid #f3f4f6; }
+    .tier-table td { padding: 4px 8px; border-bottom: 1px solid #f9fafb; }
+    .tier-input { width: 90px; border: 1px solid #d1d5db; border-radius: 5px; padding: 3px 7px; font-size: 12px; text-align: right; }
+    .tier-input:focus { outline: none; border-color: #52B788; }
+    .tag { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 10px; font-weight: 600; }
+    .rate-input { width: 80px; border: 1px solid #d1d5db; border-radius: 5px; padding: 3px 7px; font-size: 12px; text-align: right; }
+    .rate-input:focus { outline: none; border-color: #52B788; }
+    @media print { .no-print { display: none !important; } body { background: white; } .card { box-shadow: none; border: 1px solid #e5e7eb; } }
+
+    /* ── Password overlay ───────────────────────────────────────────────────── */
+    #pw-overlay {
+      position: fixed; inset: 0; z-index: 9999;
+      background: #f3f4f6;
+      display: flex; align-items: center; justify-content: center;
+    }
+    #pw-card {
+      background: white; border-radius: 12px;
+      box-shadow: 0 4px 24px rgba(0,0,0,0.10);
+      padding: 44px 48px; max-width: 400px; width: 100%;
+      text-align: center;
+    }
+    #pw-logo-mark {
+      width: 48px; height: 48px; border-radius: 12px;
+      background: #1B4332; margin: 0 auto 16px;
+      display: flex; align-items: center; justify-content: center;
+    }
+    #pw-logo-mark svg { width: 28px; height: 28px; }
+    #pw-input {
+      width: 100%; padding: 10px 14px;
+      border: 1px solid #d1d5db; border-radius: 8px;
+      font-size: 15px; margin-bottom: 8px; outline: none;
+      transition: border-color .15s;
+    }
+    #pw-input:focus { border-color: #52B788; }
+    #pw-btn {
+      width: 100%; padding: 11px;
+      background: #1B4332; color: white;
+      border: none; border-radius: 8px;
+      font-size: 15px; font-weight: 600; cursor: pointer;
+      transition: background .15s;
+    }
+    #pw-btn:hover { background: #2d6a4f; }
+    #root { display: none; }
+  </style>
+</head>
+<body>
+
+<!-- ── Password gate ──────────────────────────────────────────────────────── -->
+<div id="pw-overlay">
+  <div id="pw-card">
+    <div id="pw-logo-mark">
+      <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2z"/>
+        <path d="M8 12s1.5-3 4-3 4 3 4 3-1.5 3-4 3-4-3-4-3z"/>
+        <circle cx="12" cy="12" r="1.5" fill="white" stroke="none"/>
+      </svg>
+    </div>
+    <div style="font-size:20px;font-weight:700;color:#1B4332;margin-bottom:4px;">NatureMetrics</div>
+    <div style="font-size:13px;color:#6b7280;margin-bottom:28px;">Pricing Calculator &nbsp;·&nbsp; Internal Access Only</div>
+    <input id="pw-input" type="password" placeholder="Enter access password" autocomplete="current-password" />
+    <div id="pw-error" style="color:#ef4444;font-size:13px;margin-bottom:10px;min-height:20px;"></div>
+    <button id="pw-btn">Access Calculator</button>
+    <div style="margin-top:22px;font-size:11px;color:#9ca3af;">NatureMetrics Ltd &nbsp;·&nbsp; Internal use only</div>
+  </div>
+</div>
+
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useCallback } = React;
+
+// ── Products ───────────────────────────────────────────────────────────────────
+const PRODUCTS = [
+  { id: "species",   label: "Species Insights",   desc: "eDNA metabarcoding — species-level biodiversity metrics",       usesKits: true  },
+  { id: "habitat",   label: "Habitat Insights",   desc: "Satellite-derived habitat extent & condition mapping",           usesKits: false },
+  { id: "ecosystem", label: "Ecosystem Insights", desc: "Ecosystem condition incl. reference site analysis",              usesKits: true  },
+  { id: "risk",      label: "Risk Insights",      desc: "Nature-related risk scoring & financial exposure",               usesKits: false },
+  { id: "portfolio", label: "Portfolio Insights", desc: "Portfolio-level reporting suite (requires ≥1 other product)",    usesKits: false },
+];
+
+// ── NM Standard pricing model ─────────────────────────────────────────────────
+// Source: NatureMetrics Flexible Pricing Tool 02.12.2025.xlsx › Hide_Pricing Ref Table
+// Fee formula:  IF(N≤25): Z_base(N) × (1 + growth × LN(N))
+//               IF(N>25): Z_base(N) × (1 + growth × LN(25) + discount × LN(N−24))
+// Cost formula: X_base(N) — no scale-up, direct cost basis
+// Z/X_base = Σ_staff[days×rate] + kits + platform(£50/site)
+// days(N) = base_days + CEILING(N/25) × extra_days_per_bundle
+//
+// Kit count per site is driven by hectares per site (Assumptions sheet, cell AE54):
+//   ≤50 ha/site        → 5 kits
+//   50–100 ha/site     → 5 + ROUNDUP((ha−50)/10, 0) kits
+//   >100 ha/site       → ROUNDUP(SQRT(ha/100)×10/5, 0) × 5 kits
+// Applies to: Species Insights & Ecosystem Insights (usesKits: true)
+//
+// Verified: Habitat 100 sites → fee £72,983, cost £30,500 ✓
+const NM_PARAMS_DEFAULT = {
+  species: {
+    growth: 0.3, discount: -0.05,
+    staff: [
+      { label: "Engineering",     base: 10, extra: 5,    feeRate: 300, costRate: 300 },
+      { label: "Nature Strategy", base: 5,  extra: 2.5,  feeRate: 300, costRate: 300 },
+      { label: "Ecology",         base: 10, extra: 5,    feeRate: 600, costRate: 600 },
+    ],
+    kitFee: 300, kitCost: 240, kitDiscountExtra: 0, kitsPerSite: 5,
+    platformFee: 50, platformCost: 50,
+  },
+  habitat: {
+    growth: 0.5, discount: -0.05,
+    staff: [
+      { label: "Engineering",     base: 10, extra: 0,    feeRate: 300, costRate: 300 },
+      { label: "Nature Strategy", base: 5,  extra: 2.5,  feeRate: 300, costRate: 300 },
+      { label: "Ecology",         base: 10, extra: 5,    feeRate: 600, costRate: 600 },
+    ],
+    kitFee: 300, kitCost: 240, kitDiscountExtra: 0, kitsPerSite: 0,
+    platformFee: 50, platformCost: 50,
+  },
+  ecosystem: {
+    growth: 0.3, discount: -0.05,
+    staff: [
+      { label: "Engineering",     base: 10,  extra: 5,   feeRate: 300, costRate: 300 },
+      { label: "Nature Strategy", base: 5,   extra: 2.5, feeRate: 300, costRate: 300 },
+      { label: "Ecology",         base: 13.5,extra: 5,   feeRate: 600, costRate: 600 },
+    ],
+    kitFee: 300, kitCost: 240, kitDiscountExtra: 0, kitsPerSite: 5,
+    platformFee: 50, platformCost: 50,
+  },
+  risk: {
+    growth: 0.2, discount: -0.05,
+    staff: [
+      { label: "Engineering",     base: 10, extra: 10,   feeRate: 300, costRate: 300 },
+    ],
+    riskEngZ: true,
+    kitFee: 300, kitCost: 240, kitDiscountExtra: 0, kitsPerSite: 0,
+    platformFee: 50, platformCost: 50,
+  },
+  portfolio: {
+    growth: 0.5, discount: -0.01,
+    staff: [
+      { label: "Engineering",     base: 10, extra: 5,   feeRate: 300, costRate: 300 },
+      { label: "Nature Strategy", base: 5,  extra: 2.5, feeRate: 300, costRate: 300 },
+      { label: "Ecology",         base: 10, extra: 5,   feeRate: 600, costRate: 600 },
+      { label: "Sales / Acct",    base: 5,  extra: 0,   feeRate: 800, costRate: 300 },
+    ],
+    kitFee: 300, kitCost: 240, kitDiscountExtra: 0, kitsPerSite: 0,
+    platformFee: 50, platformCost: 50,
+  },
+};
+
+// ── Kit type defaults (editable in the Kit Sampling Calculator) ───────────────
+const KIT_TYPES_DEFAULT = [
+  { id: "soil",  label: "Soil eDNA",  feePrice: 300, costPrice: 240 },
+  { id: "water", label: "Water eDNA", feePrice: 300, costPrice: 240 },
+  { id: "air",   label: "Air eDNA",   feePrice: 300, costPrice: 240 },
+];
+
+// Kit count from hectares/site (Excel formula AE54, Assumptions sheet)
+function kitsFromHectares(haPerSite) {
+  if (!haPerSite || haPerSite <= 0) return 5;
+  if (haPerSite <= 50) return 5;
+  if (haPerSite <= 100) return 5 + Math.ceil((haPerSite - 50) / 10);
+  return Math.ceil(Math.sqrt(haPerSite / 100) * 10 / 5) * 5;
+}
+
+// Core pricing function — uses p (params object, may be overridden), sites, haPerSite, totalKitsOverride
+// totalKitsOverride: "" = auto from ha formula; number string/int = manual kit count
+function calcNMStandard(p, sites, haPerSite, totalKitsOverride) {
+  const n = Math.max(1, Math.round(+sites) || 1);
+  const bundles = Math.ceil(n / 25);
+  let zTotal = 0, xTotal = 0;
+  for (const st of p.staff) {
+    const days = st.base + bundles * st.extra;
+    zTotal += days * st.feeRate;
+    xTotal += days * st.costRate;
+  }
+  if (p.riskEngZ) {
+    zTotal += 2500 + (5 + bundles * 5) * 800;
+    xTotal += (10 + bundles * 5) * 300;
+  }
+  let effectiveKitsPerSite = p.kitsPerSite;
+  let effectiveKitsTotal = 0;
+  if (p.kitsPerSite > 0) {
+    const hasOverride = totalKitsOverride !== null && totalKitsOverride !== undefined && totalKitsOverride !== "";
+    if (hasOverride) {
+      effectiveKitsTotal = Math.max(0, Math.round(+totalKitsOverride) || 0);
+      effectiveKitsPerSite = n > 0 ? effectiveKitsTotal / n : 0;
+    } else {
+      effectiveKitsPerSite = haPerSite > 0 ? kitsFromHectares(haPerSite) : p.kitsPerSite;
+      effectiveKitsTotal = effectiveKitsPerSite * n;
+    }
+    if (effectiveKitsTotal > 0) {
+      const kitVolDisc  = effectiveKitsTotal >= 40 ? 0.10 : effectiveKitsTotal >= 20 ? 0.07 : effectiveKitsTotal >= 10 ? 0.05 : effectiveKitsTotal >= 5 ? 0.025 : 0;
+      const kitExtraDisc = (p.kitDiscountExtra || 0) / 100;
+      const kitDisc = 1 - (1 - kitVolDisc) * (1 - kitExtraDisc); // compound discount
+      zTotal += p.kitFee * (1 - kitDisc) * effectiveKitsTotal;
+      xTotal += p.kitCost * effectiveKitsTotal;
+    }
+  }
+  zTotal += p.platformFee  * n;
+  xTotal += p.platformCost * n;
+  const scaleFactor = n <= 1 ? 1
+    : n <= 25 ? 1 + p.growth * Math.log(n)
+    : 1 + p.growth * Math.log(25) + p.discount * Math.log(n - 24);
+  const kitVolDisc2  = effectiveKitsTotal >= 40 ? 0.10 : effectiveKitsTotal >= 20 ? 0.07 : effectiveKitsTotal >= 10 ? 0.05 : effectiveKitsTotal >= 5 ? 0.025 : 0;
+  const kitExtraDisc2 = (p.kitDiscountExtra || 0) / 100;
+  const kitTotalDisc  = 1 - (1 - kitVolDisc2) * (1 - kitExtraDisc2);
+  return {
+    fee: Math.round(zTotal * scaleFactor),
+    cost: Math.round(xTotal),
+    zBase: Math.round(zTotal),
+    scaleFactor,
+    bundles,
+    n,
+    effectiveKitsPerSite,
+    effectiveKitsTotal,
+    kitVolDisc: kitVolDisc2,
+    kitTotalDisc,
+  };
+}
+
+// ── Staff & Bespoke ────────────────────────────────────────────────────────────
+const STAFF = [
+  { id: "eng",  label: "Engineering",          feeDay: 800,  costDay: 300 },
+  { id: "eco",  label: "Ecology",              feeDay: 800,  costDay: 600 },
+  { id: "ns",   label: "Nature Strategy",      feeDay: 1000, costDay: 300 },
+  { id: "sale", label: "Sales / Account Mgmt", feeDay: 800,  costDay: 300 },
+];
+const BESPOKE = [
+  { id: "edna_soil",  label: "eDNA Kits — Soil",           feeUnit: 300, costUnit: 240, unit: "kits"  },
+  { id: "edna_water", label: "eDNA Kits — Water",          feeUnit: 300, costUnit: 240, unit: "kits"  },
+  { id: "edna_air",   label: "eDNA Kits — Air",            feeUnit: 300, costUnit: 240, unit: "kits"  },
+  { id: "data",       label: "Third Party Data Management", feeUnit: 800, costUnit: 300, unit: "sites" },
+];
+
+const BUNDLE_RULES = [{ n: 2, d: .07 }, { n: 3, d: .12 }, { n: 4, d: .15 }, { n: 5, d: .15 }];
+const MIN_MARGIN = 0.40;
+
+// ── Formatting ─────────────────────────────────────────────────────────────────
+const fmt  = n => (n||0).toLocaleString("en-GB",{style:"currency",currency:"GBP",minimumFractionDigits:0,maximumFractionDigits:0});
+const fmt2 = n => (n||0).toLocaleString("en-GB",{style:"currency",currency:"GBP",minimumFractionDigits:2,maximumFractionDigits:2});
+const pct = n => ((n||0)*100).toFixed(1)+"%";
+const marginColor = m => m >= MIN_MARGIN ? "#166534" : m > 0 ? "#92400e" : "#dc2626";
+
+// ── Tiered scaling (custom mode only) ─────────────────────────────────────────
+const newTier = (rate, upTo = "") => ({ id: Date.now() + Math.random(), upTo, rate: String(rate) });
+
+function scaledTiered(tiers, sites) {
+  const sorted = [...tiers]
+    .filter(t => parseFloat(t.rate) >= 0)
+    .sort((a, b) => (a.upTo === "" ? Infinity : +a.upTo) - (b.upTo === "" ? Infinity : +b.upTo));
+  if (!sorted.length) return 0;
+  let total = 0, prev = 0, rem = sites;
+  for (const tier of sorted) {
+    const ceil = tier.upTo === "" ? Infinity : +tier.upTo;
+    const chunk = Math.min(ceil - prev, rem);
+    if (chunk <= 0) continue;
+    total += chunk * (parseFloat(tier.rate) || 0);
+    rem -= chunk; prev = ceil;
+    if (rem <= 0) break;
+  }
+  return total;
+}
+
+// ── Default state factories ────────────────────────────────────────────────────
+function defaultProduct() {
+  return {
+    on: false, open: false,
+    sites: "",    // "" = use global
+    hectares: "", // "" = use global — drives kit count for Species/Ecosystem
+    kitsTotal: "",           // "" = auto from ha formula; number = manual override (Species/Ecosystem only)
+    kitTypeRows: null,       // null = use single blended rate; array = per-type breakdown [{ id, label, qty, feePrice, costPrice }]
+    productDiscountPct: 0,   // % discount applied to the final product fee (0 = no discount)
+    pricingMode: "nm_standard",  // "nm_standard" | "linear" | "tiered"
+    feeTiers: [newTier(0)],
+    costTiers: [newTier(0)],
+    paramsOpen: false,           // show/hide base rate editor
+    paramsOverride: null,        // null = Excel defaults; object = edited rates
+  };
+}
+
+// Unique staff roles and their NM default rates (used for global rates editor)
+const STAFF_ROLES_DEFAULT = [
+  { label: "Engineering",     feeRate: 300, costRate: 300 },
+  { label: "Nature Strategy", feeRate: 300, costRate: 300 },
+  { label: "Ecology",         feeRate: 600, costRate: 600 },
+  { label: "Sales / Acct",    feeRate: 800, costRate: 300 },
+];
+
+function getDefaults() {
+  return {
+    projectName: "New Project", clientName: "", notes: "",
+    gSites: "", gHectares: "",
+    globalStaffRates: null,  // null = use NM defaults; object = { "Engineering": { feeRate, costRate }, ... }
+    globalRatesOpen: false,
+    products: Object.fromEntries(PRODUCTS.map(p => [p.id, defaultProduct()])),
+    staff: {}, bespoke: {}, bespokeOverrides: {}, custom: [],
+  };
+}
+
+// Merge override onto defaults — three-tier priority:
+//   NM_PARAMS_DEFAULT  ←  globalStaffRates  ←  per-product paramsOverride
+// globalStaffRates: { "Engineering": { feeRate, costRate }, ... } or null
+function mergeParams(productId, override, globalStaffRates) {
+  const def = NM_PARAMS_DEFAULT[productId];
+  const staffBase = def.staff.map(s => ({
+    ...s,
+    feeRate:  globalStaffRates?.[s.label]?.feeRate  ?? s.feeRate,
+    costRate: globalStaffRates?.[s.label]?.costRate ?? s.costRate,
+  }));
+  if (!override) return { ...def, staff: staffBase };
+  return {
+    ...def,
+    growth:            override.growth            ?? def.growth,
+    discount:          override.discount          ?? def.discount,
+    kitFee:            override.kitFee            ?? def.kitFee,
+    kitCost:           override.kitCost           ?? def.kitCost,
+    kitDiscountExtra:  override.kitDiscountExtra  ?? def.kitDiscountExtra,
+    platformFee:       override.platformFee       ?? def.platformFee,
+    platformCost:      override.platformCost      ?? def.platformCost,
+    staff: staffBase.map((s, i) => ({
+      ...s,
+      feeRate:  override.staff?.[i]?.feeRate  ?? s.feeRate,
+      costRate: override.staff?.[i]?.costRate ?? s.costRate,
+    })),
+  };
+}
+
+// ── Totals ─────────────────────────────────────────────────────────────────────
+function calcAll(s) {
+  const prodLines = PRODUCTS.map(p => {
+    const cfg = s.products[p.id];
+    if (!cfg.on) return { id: p.id, fee: 0, cost: 0, sites: 0, nm: null };
+    const sites     = Math.max(1, cfg.sites    !== "" ? +cfg.sites    : +s.gSites    || 1);
+    const haPerSite = cfg.hectares !== "" ? +cfg.hectares : +s.gHectares || 0;
+
+    let fee, cost, nm = null;
+    if (cfg.pricingMode === "nm_standard") {
+      const params = mergeParams(p.id, cfg.paramsOverride, s.globalStaffRates);
+      nm = calcNMStandard(params, sites, haPerSite, cfg.kitsTotal);
+      fee = nm.fee; cost = nm.cost;
+    } else if (cfg.pricingMode === "linear") {
+      fee  = (parseFloat(cfg.feeTiers[0]?.rate)  || 0) * sites;
+      cost = (parseFloat(cfg.costTiers[0]?.rate) || 0) * sites;
+    } else { // tiered
+      fee  = scaledTiered(cfg.feeTiers,  sites);
+      cost = scaledTiered(cfg.costTiers, sites);
+    }
+    // Apply product-level discount to fee (cost is unaffected)
+    const prodDiscPct = parseFloat(cfg.productDiscountPct) || 0;
+    const feeBeforeProdDisc = fee;
+    if (prodDiscPct > 0) fee = Math.round(fee * (1 - prodDiscPct / 100));
+    return { id: p.id, fee, cost, sites, haPerSite, nm, feeBeforeProdDisc, prodDiscPct };
+  });
+
+  const selCount  = prodLines.filter(l => l.fee > 0).length;
+  const rawFee    = prodLines.reduce((a, l) => a + l.fee, 0);
+  const rawCost   = prodLines.reduce((a, l) => a + l.cost, 0);
+
+  let discRate = 0;
+  if (rawFee >= 50000 && selCount >= 2) {
+    const rule = [...BUNDLE_RULES].reverse().find(r => selCount >= r.n);
+    if (rule) {
+      const afterDisc  = rawFee * (1 - rule.d);
+      const projMargin = rawCost > 0 ? (afterDisc - rawCost) / afterDisc : 1;
+      if (projMargin >= MIN_MARGIN) discRate = rule.d;
+    }
+  }
+  const prodDiscount = rawFee * discRate;
+  const prodFeeNet   = rawFee - prodDiscount;
+
+  const staffFee  = STAFF.reduce((a, r) => a + (s.staff[r.id]||0) * r.feeDay, 0);
+  const staffCost = STAFF.reduce((a, r) => a + (s.staff[r.id]||0) * r.costDay, 0);
+  const bespFee   = BESPOKE.reduce((a, b) => {
+    const qty = s.bespoke[b.id] || 0;
+    const ov  = s.bespokeOverrides?.[b.id] || {};
+    const fee  = ov.feeUnit  !== undefined ? ov.feeUnit  : b.feeUnit;
+    const disc = (ov.discountPct || 0) / 100;
+    return a + qty * fee * (1 - disc);
+  }, 0);
+  const bespCost  = BESPOKE.reduce((a, b) => {
+    const qty  = s.bespoke[b.id] || 0;
+    const ov   = s.bespokeOverrides?.[b.id] || {};
+    const cost = ov.costUnit !== undefined ? ov.costUnit : b.costUnit;
+    return a + qty * cost;
+  }, 0);
+  const custFee   = (s.custom||[]).reduce((a, l) => a + (l.fee||0), 0);
+  const custCost  = (s.custom||[]).reduce((a, l) => a + (l.cost||0), 0);
+
+  const totalFee  = prodFeeNet + staffFee + bespFee + custFee;
+  const totalCost = rawCost + staffCost + bespCost + custCost;
+  const margin    = totalFee > 0 ? (totalFee - totalCost) / totalFee : 0;
+
+  return { prodLines, selCount, rawFee, rawCost, prodDiscount, discRate, prodFeeNet,
+           staffFee, staffCost, bespFee, bespCost, custFee, custCost, totalFee, totalCost, margin };
+}
+
+// ── Small helper ───────────────────────────────────────────────────────────────
+function NumIn({ value, onChange, width = 80, placeholder = "0" }) {
+  return <input type="number" value={value} placeholder={placeholder} min={0}
+    onChange={e => onChange(e.target.value === "" ? "" : parseFloat(e.target.value)||0)}
+    style={{ width, border: "1px solid #d1d5db", borderRadius: 6, padding: "5px 8px", fontSize: 13, textAlign: "right" }} />;
+}
+
+// ── NM Standard info + base rate editor ───────────────────────────────────────
+function NmStandardPanel({ productId, sites, haPerSite, paramsOpen, setParamsOpen, paramsOverride, setParamsOverride, kitsTotal, setKitsTotal, kitTypeRows, setKitTypeRows, globalStaffRates }) {
+  const product = PRODUCTS.find(x => x.id === productId);
+  const params  = mergeParams(productId, paramsOverride, globalStaffRates);
+  const nm      = calcNMStandard(params, sites, haPerSite, kitsTotal);
+  const n = nm.n;
+  const marginVal = nm.fee > 0 ? (nm.fee - nm.cost) / nm.fee : 0;
+  // "Modified" = any pricing parameter, kit override, or kit-type breakdown differs from defaults
+  const isCustomParams = paramsOverride !== null
+    || (kitsTotal !== "" && kitsTotal !== null && kitsTotal !== undefined)
+    || Array.isArray(kitTypeRows);
+
+  // Kit calc helpers (for usesKits products)
+  const autoKitsPerSite = haPerSite > 0 ? kitsFromHectares(haPerSite) : params.kitsPerSite;
+  const autoKitsTotal   = autoKitsPerSite * n;
+  const isKitsOverride  = kitsTotal !== "" && kitsTotal !== null && kitsTotal !== undefined;
+  const usingKitTypes   = Array.isArray(kitTypeRows);
+  const displayKitsTotal = isKitsOverride ? (Math.round(+kitsTotal) || 0) : autoKitsTotal;
+  const kitDiscPct = displayKitsTotal >= 40 ? "10%" : displayKitsTotal >= 20 ? "7%" : displayKitsTotal >= 10 ? "5%" : displayKitsTotal >= 5 ? "2.5%" : "—";
+  const kitDiscRate = displayKitsTotal >= 40 ? 0.10 : displayKitsTotal >= 20 ? 0.07 : displayKitsTotal >= 10 ? 0.05 : displayKitsTotal >= 5 ? 0.025 : 0;
+
+  // Kit type helpers
+  const enableKitTypes = () => {
+    const rows = KIT_TYPES_DEFAULT.map(kt => ({ ...kt, qty: "" }));
+    setKitTypeRows(rows);
+  };
+  const disableKitTypes = () => {
+    setKitTypeRows(null);
+    // restore paramsOverride kitFee/kitCost back to defaults
+    const def = NM_PARAMS_DEFAULT[productId];
+    if (paramsOverride) {
+      const { kitFee: _f, kitCost: _c, ...rest } = paramsOverride;
+      setParamsOverride(Object.keys(rest).length ? rest : null);
+    }
+    setKitsTotal("");
+  };
+  const updateKitTypeRow = (idx, field, val) => {
+    const updated = kitTypeRows.map((r, i) => i === idx ? { ...r, [field]: val } : r);
+    setKitTypeRows(updated);
+    // recompute blended rates + total qty and push into paramsOverride/kitsTotal
+    const totalQty = updated.reduce((a, r) => a + (parseFloat(r.qty) || 0), 0);
+    if (totalQty > 0) {
+      const blendedFee  = updated.reduce((a, r) => a + (parseFloat(r.qty)||0) * (parseFloat(r.feePrice)||0), 0) / totalQty;
+      const blendedCost = updated.reduce((a, r) => a + (parseFloat(r.qty)||0) * (parseFloat(r.costPrice)||0), 0) / totalQty;
+      setParamsOverride({ ...(paramsOverride || {}), kitFee: Math.round(blendedFee * 100) / 100, kitCost: Math.round(blendedCost * 100) / 100 });
+      setKitsTotal(String(Math.round(totalQty)));
+    } else {
+      setKitsTotal("");
+    }
+  };
+  const addKitTypeRow = () => {
+    setKitTypeRows([...kitTypeRows, { id: `custom_${Date.now()}`, label: "Custom kit", qty: "", feePrice: 300, costPrice: 240 }]);
+  };
+  const removeKitTypeRow = (idx) => {
+    const updated = kitTypeRows.filter((_, i) => i !== idx);
+    setKitTypeRows(updated.length ? updated : KIT_TYPES_DEFAULT.map(kt => ({ ...kt, qty: "" })));
+    // recompute
+    const totalQty = updated.reduce((a, r) => a + (parseFloat(r.qty) || 0), 0);
+    if (totalQty > 0) {
+      const blendedFee  = updated.reduce((a, r) => a + (parseFloat(r.qty)||0) * (parseFloat(r.feePrice)||0), 0) / totalQty;
+      const blendedCost = updated.reduce((a, r) => a + (parseFloat(r.qty)||0) * (parseFloat(r.costPrice)||0), 0) / totalQty;
+      setParamsOverride({ ...(paramsOverride || {}), kitFee: Math.round(blendedFee * 100) / 100, kitCost: Math.round(blendedCost * 100) / 100 });
+      setKitsTotal(String(Math.round(totalQty)));
+    } else {
+      setKitsTotal("");
+    }
+  };
+
+  const formulaStr = n <= 1 ? "Z_base × 1  (scale factor = 1 at 1 site)"
+    : n <= 25 ? `Z_base × (1 + ${params.growth} × ln(${n})) = × ${nm.scaleFactor.toFixed(4)}`
+    : `Z_base × (1 + ${params.growth}×ln(25) + ${params.discount}×ln(${n}−24)) = × ${nm.scaleFactor.toFixed(4)}`;
+
+  const marginNote = n <= 1 ? "⚠ At 1 site: scale factor = 1, so margin = 0%. Increase site count to see log-scale margin."
+    : n < 10 ? "ℹ Low margins at <10 sites by design — log scale generates margin at volume."
+    : "✓ Volume pricing active";
+
+  const setStaffRate = (i, field, val) => {
+    const current = paramsOverride || {};
+    // seed from effective params (which already include global rates) so we only write the delta
+    const currentStaff = current.staff || params.staff.map(s => ({ feeRate: s.feeRate, costRate: s.costRate }));
+    const newStaff = currentStaff.map((s, j) => j === i ? { ...s, [field]: parseFloat(val) || 0 } : s);
+    setParamsOverride({ ...current, staff: newStaff });
+  };
+  const setParam = (field, val) => setParamsOverride({ ...(paramsOverride || {}), [field]: parseFloat(val) || 0 });
+  const resetParams = () => {
+    setParamsOverride(null);   // clears all rate/scaling/kit-discount overrides
+    setKitsTotal("");           // clears manual kit total → back to ha formula auto
+    setKitTypeRows(null);       // clears kit type breakdown
+  };
+
+  return (
+    <div>
+      {/* Formula summary row */}
+      <div style={{ background: "#f0fdf4", border: "1px solid #bbf7d0", borderRadius: 8, padding: "12px 16px", marginBottom: 10 }}>
+        <div style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "flex-start" }}>
+          <div style={{ flex: "1 1 240px" }}>
+            <div style={{ fontSize: 10, color: "#6b7280", textTransform: "uppercase", letterSpacing: ".05em" }}>Formula</div>
+            <div style={{ fontSize: 11, color: "#374151", fontFamily: "monospace", marginTop: 3 }}>{formulaStr}</div>
+          </div>
+          <div>
+            <div style={{ fontSize: 10, color: "#6b7280", textTransform: "uppercase", letterSpacing: ".05em" }}>Z_base ({nm.bundles} bundle{nm.bundles !== 1 ? "s" : ""})</div>
+            <div style={{ fontSize: 14, fontWeight: 700, color: "#374151", marginTop: 3 }}>{fmt(nm.zBase)}</div>
+          </div>
+          <div>
+            <div style={{ fontSize: 10, color: "#6b7280", textTransform: "uppercase", letterSpacing: ".05em" }}>Fee</div>
+            <div style={{ fontSize: 14, fontWeight: 700, color: "#1B4332", marginTop: 3 }}>{fmt(nm.fee)}</div>
+          </div>
+          <div>
+            <div style={{ fontSize: 10, color: "#6b7280", textTransform: "uppercase", letterSpacing: ".05em" }}>Cost</div>
+            <div style={{ fontSize: 14, fontWeight: 700, color: "#6b7280", marginTop: 3 }}>{fmt(nm.cost)}</div>
+          </div>
+          <div>
+            <div style={{ fontSize: 10, color: "#6b7280", textTransform: "uppercase", letterSpacing: ".05em" }}>£/site</div>
+            <div style={{ fontSize: 14, fontWeight: 700, color: "#374151", marginTop: 3 }}>{n > 0 ? fmt2(nm.fee / n) : "—"}</div>
+          </div>
+          <div>
+            <div style={{ fontSize: 10, color: "#6b7280", textTransform: "uppercase", letterSpacing: ".05em" }}>Margin</div>
+            <div style={{ fontSize: 14, fontWeight: 700, color: marginColor(marginVal), marginTop: 3 }}>{pct(marginVal)}</div>
+          </div>
+          {product.usesKits && (
+            <div>
+              <div style={{ fontSize: 10, color: "#6b7280", textTransform: "uppercase", letterSpacing: ".05em" }}>Total kits</div>
+              <div style={{ fontSize: 14, fontWeight: 700, color: isKitsOverride ? "#7c3aed" : haPerSite > 0 ? "#1d4ed8" : "#374151", marginTop: 3 }}>
+                {nm.effectiveKitsTotal}
+                {isKitsOverride && <span style={{ fontSize: 10, color: "#7c3aed", marginLeft: 3 }}>manual</span>}
+                {!isKitsOverride && haPerSite > 0 && <span style={{ fontSize: 10, color: "#1d4ed8", marginLeft: 3 }}>from ha</span>}
+              </div>
+            </div>
+          )}
+        </div>
+        <div style={{ marginTop: 8, fontSize: 11, color: "#374151", background: marginVal < MIN_MARGIN ? "#fef9c3" : "#dcfce7", border: `1px solid ${marginVal < MIN_MARGIN ? "#fde68a" : "#86efac"}`, borderRadius: 5, padding: "3px 10px", display: "inline-block" }}>
+          {marginNote}
+        </div>
+      </div>
+
+      {/* Kit Sampling Calculator — Species & Ecosystem only */}
+      {product.usesKits && (
+        <div style={{ marginBottom: 10, background: usingKitTypes ? "#faf5ff" : isKitsOverride ? "#faf5ff" : "#eff6ff", border: `1px solid ${usingKitTypes ? "#c4b5fd" : isKitsOverride ? "#c4b5fd" : "#bfdbfe"}`, borderRadius: 8, padding: "12px 16px" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+            <div style={{ fontSize: 11, color: usingKitTypes ? "#6d28d9" : isKitsOverride ? "#6d28d9" : "#1e40af", textTransform: "uppercase", letterSpacing: ".07em", fontWeight: 600 }}>
+              🧪 eDNA Kit Sampling Calculator
+            </div>
+            <div style={{ display: "flex", gap: 8 }}>
+              {isKitsOverride && !usingKitTypes && (
+                <button onClick={() => setKitsTotal("")}
+                  style={{ fontSize: 11, color: "#7c3aed", background: "none", border: "1px solid #c4b5fd", borderRadius: 4, padding: "2px 8px", cursor: "pointer" }}>
+                  ↺ Reset to auto
+                </button>
+              )}
+              <button onClick={usingKitTypes ? disableKitTypes : enableKitTypes}
+                style={{ fontSize: 11, color: usingKitTypes ? "#dc2626" : "#1d4ed8", background: "none", border: `1px solid ${usingKitTypes ? "#fca5a5" : "#bfdbfe"}`, borderRadius: 4, padding: "2px 8px", cursor: "pointer" }}>
+                {usingKitTypes ? "✕ Disable kit types" : "+ Break down by kit type"}
+              </button>
+            </div>
+          </div>
+
+          {/* Auto-derived suggestion */}
+          <div style={{ fontSize: 12, color: "#374151", marginBottom: 10 }}>
+            <span style={{ color: "#6b7280" }}>Auto formula: </span>
+            {haPerSite > 0
+              ? <><strong>{autoKitsPerSite}</strong> kits/site ({haPerSite.toFixed(1)} ha/site) × <strong>{n}</strong> sites = <strong style={{ color: "#1d4ed8" }}>{autoKitsTotal} kits</strong></>
+              : <><strong>{params.kitsPerSite}</strong> kits/site (default — no ha entered) × <strong>{n}</strong> sites = <strong style={{ color: "#6b7280" }}>{autoKitsTotal} kits</strong></>
+            }
+          </div>
+
+          {/* Kit type breakdown table */}
+          {usingKitTypes ? (
+            <div>
+              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12, marginBottom: 8 }}>
+                <thead>
+                  <tr style={{ color: "#9ca3af", fontSize: 11, borderBottom: "1px solid #e5e7eb" }}>
+                    <th style={{ textAlign: "left", padding: "4px 8px 4px 0", fontWeight: 500 }}>Kit type</th>
+                    <th style={{ textAlign: "right", padding: "4px 8px", fontWeight: 500 }}>Quantity</th>
+                    <th style={{ textAlign: "right", padding: "4px 8px", fontWeight: 500 }}>Fee/kit (£)</th>
+                    <th style={{ textAlign: "right", padding: "4px 8px", fontWeight: 500 }}>Cost/kit (£)</th>
+                    <th style={{ textAlign: "right", padding: "4px 8px", fontWeight: 500 }}>Fee subtotal</th>
+                    <th style={{ textAlign: "right", padding: "4px 8px", fontWeight: 500 }}>Cost subtotal</th>
+                    <th style={{ width: 20 }}></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {kitTypeRows.map((row, idx) => {
+                    const qty = parseFloat(row.qty) || 0;
+                    const fee = parseFloat(row.feePrice) || 0;
+                    const cost = parseFloat(row.costPrice) || 0;
+                    return (
+                      <tr key={row.id} style={{ borderBottom: "1px solid #f3f4f6" }}>
+                        <td style={{ padding: "5px 8px 5px 0" }}>
+                          <input type="text" value={row.label}
+                            onChange={e => updateKitTypeRow(idx, "label", e.target.value)}
+                            style={{ width: "100%", minWidth: 100, border: "1px solid #e5e7eb", borderRadius: 4, padding: "3px 6px", fontSize: 12 }} />
+                        </td>
+                        <td style={{ padding: "5px 8px", textAlign: "right" }}>
+                          <input type="number" min={0} value={row.qty} placeholder="0"
+                            onChange={e => updateKitTypeRow(idx, "qty", e.target.value)}
+                            style={{ width: 70, border: "1px solid #d1d5db", borderRadius: 4, padding: "3px 6px", fontSize: 12, textAlign: "right",
+                              background: qty > 0 ? "#f0fdf4" : "white" }} />
+                        </td>
+                        <td style={{ padding: "5px 8px", textAlign: "right" }}>
+                          <input type="number" min={0} value={row.feePrice}
+                            onChange={e => updateKitTypeRow(idx, "feePrice", e.target.value)}
+                            style={{ width: 80, border: "1px solid #d1d5db", borderRadius: 4, padding: "3px 6px", fontSize: 12, textAlign: "right" }} />
+                        </td>
+                        <td style={{ padding: "5px 8px", textAlign: "right" }}>
+                          <input type="number" min={0} value={row.costPrice}
+                            onChange={e => updateKitTypeRow(idx, "costPrice", e.target.value)}
+                            style={{ width: 80, border: "1px solid #d1d5db", borderRadius: 4, padding: "3px 6px", fontSize: 12, textAlign: "right" }} />
+                        </td>
+                        <td style={{ padding: "5px 8px", textAlign: "right", fontWeight: 600, color: "#1B4332" }}>{qty > 0 ? fmt(qty * fee) : "—"}</td>
+                        <td style={{ padding: "5px 8px", textAlign: "right", fontWeight: 600, color: "#6b7280" }}>{qty > 0 ? fmt(qty * cost) : "—"}</td>
+                        <td style={{ padding: "5px 4px" }}>
+                          {kitTypeRows.length > 1 && (
+                            <button onClick={() => removeKitTypeRow(idx)}
+                              style={{ background: "none", border: "none", cursor: "pointer", color: "#d1d5db", fontSize: 16, padding: "0 2px" }}>×</button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+                <tfoot>
+                  {(() => {
+                    const totalQty  = kitTypeRows.reduce((a, r) => a + (parseFloat(r.qty)||0), 0);
+                    const totalFeeAmt = kitTypeRows.reduce((a, r) => a + (parseFloat(r.qty)||0) * (parseFloat(r.feePrice)||0), 0);
+                    const totalCostAmt = kitTypeRows.reduce((a, r) => a + (parseFloat(r.qty)||0) * (parseFloat(r.costPrice)||0), 0);
+                    const tDisc = totalQty >= 40 ? 0.10 : totalQty >= 20 ? 0.07 : totalQty >= 10 ? 0.05 : totalQty >= 5 ? 0.025 : 0;
+                    const tDiscPct = totalQty >= 40 ? "10%" : totalQty >= 20 ? "7%" : totalQty >= 10 ? "5%" : totalQty >= 5 ? "2.5%" : "—";
+                    return (
+                      <tr style={{ borderTop: "2px solid #e5e7eb", background: "#f9fafb", fontWeight: 700 }}>
+                        <td style={{ padding: "5px 8px 5px 0", fontSize: 12, color: "#374151" }}>Total</td>
+                        <td style={{ padding: "5px 8px", textAlign: "right", fontSize: 13, color: "#1e40af" }}>{totalQty || "—"}</td>
+                        <td style={{ padding: "5px 8px", textAlign: "right", fontSize: 11, color: "#166534" }} colSpan={2}>
+                          {totalQty > 0 && <span>Vol. discount: <strong>{tDiscPct}</strong></span>}
+                        </td>
+                        <td style={{ padding: "5px 8px", textAlign: "right", color: "#1B4332" }}>{totalQty > 0 ? fmt(Math.round(totalFeeAmt * (1 - tDisc))) : "—"}</td>
+                        <td style={{ padding: "5px 8px", textAlign: "right", color: "#6b7280" }}>{totalQty > 0 ? fmt(totalCostAmt) : "—"}</td>
+                        <td></td>
+                      </tr>
+                    );
+                  })()}
+                </tfoot>
+              </table>
+              <button onClick={addKitTypeRow}
+                style={{ fontSize: 11, color: "#6d28d9", background: "none", border: "1px solid #c4b5fd", borderRadius: 4, padding: "2px 10px", cursor: "pointer", marginBottom: 8 }}>
+                + Add kit type
+              </button>
+              {(() => {
+                const totalQty = kitTypeRows.reduce((a, r) => a + (parseFloat(r.qty)||0), 0);
+                if (totalQty > 0) {
+                  const blendedFee  = kitTypeRows.reduce((a, r) => a + (parseFloat(r.qty)||0) * (parseFloat(r.feePrice)||0), 0) / totalQty;
+                  const blendedCost = kitTypeRows.reduce((a, r) => a + (parseFloat(r.qty)||0) * (parseFloat(r.costPrice)||0), 0) / totalQty;
+                  return (
+                    <div style={{ fontSize: 11, color: "#6b7280", background: "#f5f3ff", borderRadius: 5, padding: "4px 10px", display: "inline-block" }}>
+                      Blended rate: <strong style={{ color: "#1B4332" }}>{fmt(blendedFee)}</strong>/kit fee · <strong style={{ color: "#6b7280" }}>{fmt(blendedCost)}</strong>/kit cost
+                      · used in formula with {totalQty} total kits
+                    </div>
+                  );
+                }
+                return <div style={{ fontSize: 11, color: "#9ca3af" }}>Enter quantities above to calculate</div>;
+              })()}
+            </div>
+          ) : (
+            <div>
+              {/* Manual override input */}
+              <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
+                <label style={{ fontSize: 12, color: "#374151", whiteSpace: "nowrap" }}>Override total kits:</label>
+                <input type="number" min={0}
+                  value={kitsTotal}
+                  placeholder={String(autoKitsTotal)}
+                  onChange={e => setKitsTotal(e.target.value === "" ? "" : e.target.value)}
+                  style={{ width: 90, border: `1px solid ${isKitsOverride ? "#a78bfa" : "#d1d5db"}`, borderRadius: 6, padding: "5px 8px", fontSize: 13, textAlign: "right",
+                    background: isKitsOverride ? "#f5f3ff" : "white" }} />
+                {!isKitsOverride && <span style={{ fontSize: 11, color: "#9ca3af" }}>Enter a number to override auto count</span>}
+                {isKitsOverride && <span style={{ fontSize: 11, color: "#7c3aed" }}>Manual override — pricing uses {displayKitsTotal} kits</span>}
+              </div>
+
+              {/* Kit cost breakdown */}
+              <div style={{ display: "flex", gap: 14, flexWrap: "wrap", background: "white", borderRadius: 6, padding: "10px 14px", border: `1px solid ${isKitsOverride ? "#ddd6fe" : "#dbeafe"}` }}>
+                <div style={{ textAlign: "center" }}>
+                  <div style={{ fontSize: 10, color: "#9ca3af", marginBottom: 2 }}>Total kits</div>
+                  <div style={{ fontSize: 15, fontWeight: 700, color: isKitsOverride ? "#6d28d9" : "#1e40af" }}>{displayKitsTotal}</div>
+                </div>
+                <div style={{ width: 1, background: "#e5e7eb", alignSelf: "stretch" }} />
+                <div style={{ textAlign: "center" }}>
+                  <div style={{ fontSize: 10, color: "#9ca3af", marginBottom: 2 }}>{(params.kitDiscountExtra||0) > 0 ? "Total kit disc." : "Volume discount"}</div>
+                  <div style={{ fontSize: 15, fontWeight: 700, color: nm.kitTotalDisc > 0 ? "#166534" : "#9ca3af" }}>
+                    {pct(nm.kitTotalDisc)}
+                    {(params.kitDiscountExtra||0) > 0 && <div style={{ fontSize: 9, color: "#d97706", fontWeight: 400 }}>incl. {params.kitDiscountExtra}% extra</div>}
+                  </div>
+                </div>
+                <div style={{ width: 1, background: "#e5e7eb", alignSelf: "stretch" }} />
+                <div style={{ textAlign: "center" }}>
+                  <div style={{ fontSize: 10, color: "#9ca3af", marginBottom: 2 }}>Rate/kit (after disc)</div>
+                  <div style={{ fontSize: 15, fontWeight: 700, color: "#374151" }}>{fmt(params.kitFee * (1 - nm.kitTotalDisc))}</div>
+                </div>
+                <div style={{ width: 1, background: "#e5e7eb", alignSelf: "stretch" }} />
+                <div style={{ textAlign: "center" }}>
+                  <div style={{ fontSize: 10, color: "#9ca3af", marginBottom: 2 }}>Kit fee subtotal</div>
+                  <div style={{ fontSize: 15, fontWeight: 700, color: "#1B4332" }}>{fmt(Math.round(params.kitFee * (1 - nm.kitTotalDisc) * displayKitsTotal))}</div>
+                </div>
+                <div style={{ width: 1, background: "#e5e7eb", alignSelf: "stretch" }} />
+                <div style={{ textAlign: "center" }}>
+                  <div style={{ fontSize: 10, color: "#9ca3af", marginBottom: 2 }}>Kit cost subtotal</div>
+                  <div style={{ fontSize: 15, fontWeight: 700, color: "#6b7280" }}>{fmt(params.kitCost * displayKitsTotal)}</div>
+                </div>
+              </div>
+            </div>
+          )}
+          {/* Additional kit discount — shown for both single-kit and kit-type modes */}
+          <div style={{ marginTop: 10, paddingTop: 10, borderTop: "1px solid #e0e7ff", display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <label style={{ fontSize: 12, color: "#374151", whiteSpace: "nowrap", fontWeight: 600 }}>Additional kit discount:</label>
+              <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+                <input type="number" min={0} max={100} step={0.5}
+                  value={params.kitDiscountExtra || ""}
+                  placeholder="0"
+                  onChange={e => {
+                    const val = e.target.value === "" ? 0 : parseFloat(e.target.value) || 0;
+                    setParamsOverride({ ...(paramsOverride || {}), kitDiscountExtra: val });
+                  }}
+                  style={{ width: 72, border: (params.kitDiscountExtra || 0) > 0 ? "1px solid #f59e0b" : "1px solid #d1d5db", borderRadius: 6, padding: "4px 8px", fontSize: 13, textAlign: "right",
+                    background: (params.kitDiscountExtra || 0) > 0 ? "#fffbeb" : "white" }} />
+                <span style={{ fontSize: 12, color: "#6b7280" }}>%</span>
+                {(params.kitDiscountExtra || 0) > 0 && (
+                  <button onClick={() => setParamsOverride({ ...(paramsOverride || {}), kitDiscountExtra: 0 })}
+                    style={{ fontSize: 11, color: "#d97706", background: "none", border: "1px solid #fcd34d", borderRadius: 4, padding: "2px 7px", cursor: "pointer" }}>
+                    ✕ Clear
+                  </button>
+                )}
+              </div>
+            </div>
+            {(params.kitDiscountExtra || 0) > 0 && (
+              <div style={{ fontSize: 11, color: "#92400e", background: "#fef3c7", border: "1px solid #fcd34d", borderRadius: 5, padding: "2px 10px" }}>
+                Vol. disc ({pct(nm.kitVolDisc)}) + extra ({params.kitDiscountExtra}%) = <strong>{pct(nm.kitTotalDisc)}</strong> total kit discount
+              </div>
+            )}
+            <div style={{ fontSize: 10, color: "#9ca3af", flexBasis: "100%" }}>
+              Volume discount tiers: 5+ kits → 2.5%, 10+ → 5%, 20+ → 7%, 40+ → 10%. Additional discount stacks on top.
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Calculation tables + base rate editor toggle */}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <button onClick={() => setParamsOpen(!paramsOpen)}
+          style={{ fontSize: 11, color: isCustomParams ? "#1d4ed8" : "#6b7280", background: "none", border: "none", cursor: "pointer", textDecoration: "underline", padding: 0 }}>
+          {paramsOpen ? "▲ Hide advanced / audit view" : "▼ Advanced / audit view"}{isCustomParams ? " (modified)" : ""}
+        </button>
+        {isCustomParams && (
+          <button onClick={resetParams}
+            style={{ fontSize: 11, color: "#dc2626", background: "none", border: "1px solid #fca5a5", borderRadius: 4, padding: "2px 8px", cursor: "pointer" }}>
+            ↺ Reset to Excel defaults
+          </button>
+        )}
+      </div>
+
+      {paramsOpen && (() => {
+        // effective defaults = NM defaults + global rates (before per-product override)
+        const def = mergeParams(productId, null, globalStaffRates);
+        // Component-level cost breakdown
+        const bundles = nm.bundles;
+        const rows = params.staff.map(st => {
+          const days = st.base + bundles * st.extra;
+          return { label: st.label, days, feeRate: st.feeRate, costRate: st.costRate,
+            feeAmt: days * st.feeRate, costAmt: days * st.costRate };
+        });
+        const kitDiscRate2 = nm.effectiveKitsTotal >= 40 ? 0.10 : nm.effectiveKitsTotal >= 20 ? 0.07 : nm.effectiveKitsTotal >= 10 ? 0.05 : nm.effectiveKitsTotal >= 5 ? 0.025 : 0;
+        const kitFeeAmt  = params.kitsPerSite > 0 ? params.kitFee * (1 - kitDiscRate2) * nm.effectiveKitsTotal : 0;
+        const kitCostAmt = params.kitsPerSite > 0 ? params.kitCost * nm.effectiveKitsTotal : 0;
+        const platFeeAmt  = params.platformFee  * n;
+        const platCostAmt = params.platformCost * n;
+        const totalFeeComp  = rows.reduce((a, r) => a + r.feeAmt, 0) + kitFeeAmt + platFeeAmt;
+        const totalCostComp = rows.reduce((a, r) => a + r.costAmt, 0) + kitCostAmt + platCostAmt;
+
+        return (
+          <div style={{ marginTop: 8, background: "white", border: "1px solid #e5e7eb", borderRadius: 8, padding: "14px" }}>
+            <div style={{ fontSize: 11, color: "#9ca3af", textTransform: "uppercase", letterSpacing: ".07em", marginBottom: 12 }}>
+              Component breakdown &amp; rate editor — blue border = modified from default · Reset restores defaults
+            </div>
+
+            {/* ── Z_base breakdown table ─────────────────────────────────── */}
+            <div style={{ marginBottom: 16 }}>
+              <div style={{ fontSize: 11, color: "#374151", fontWeight: 700, marginBottom: 6, textTransform: "uppercase", letterSpacing: ".06em" }}>
+                Z_base component breakdown ({bundles} bundle{bundles !== 1 ? "s" : ""}, {n} sites)
+              </div>
+              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+                <thead>
+                  <tr style={{ color: "#9ca3af", fontSize: 11, borderBottom: "1px solid #e5e7eb" }}>
+                    <th style={{ textAlign: "left", padding: "3px 8px 5px 0", fontWeight: 500 }}>Component</th>
+                    <th style={{ textAlign: "right", padding: "3px 8px 5px", fontWeight: 500 }}>Units</th>
+                    <th style={{ textAlign: "right", padding: "3px 8px 5px", fontWeight: 500 }}>Fee rate</th>
+                    <th style={{ textAlign: "right", padding: "3px 8px 5px", fontWeight: 500 }}>Cost rate</th>
+                    <th style={{ textAlign: "right", padding: "3px 8px 5px", fontWeight: 500, color: "#1B4332" }}>Fee subtotal</th>
+                    <th style={{ textAlign: "right", padding: "3px 8px 5px", fontWeight: 500, color: "#6b7280" }}>Cost subtotal</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((r, i) => (
+                    <tr key={i} style={{ borderTop: "1px solid #f3f4f6" }}>
+                      <td style={{ padding: "5px 8px 5px 0", color: "#374151" }}>{r.label}</td>
+                      <td style={{ padding: "5px 8px", textAlign: "right", color: "#6b7280", fontSize: 11 }}>
+                        {params.staff[i].base}{bundles > 1 ? `+${bundles}×${params.staff[i].extra}` : ``} = {r.days}d
+                      </td>
+                      <td style={{ padding: "5px 8px", textAlign: "right" }}>
+                        <input type="number" defaultValue={r.feeRate} key={`fr_${productId}_${i}_${paramsOverride?.staff?.[i]?.feeRate}`}
+                          onBlur={e => setStaffRate(i, "feeRate", e.target.value)}
+                          className="rate-input"
+                          style={{ border: r.feeRate !== def.staff[i].feeRate ? "1px solid #93c5fd" : "1px solid #d1d5db" }} />
+                        <span style={{ fontSize: 10, color: "#9ca3af", marginLeft: 2 }}>/day</span>
+                      </td>
+                      <td style={{ padding: "5px 8px", textAlign: "right" }}>
+                        <input type="number" defaultValue={r.costRate} key={`cr_${productId}_${i}_${paramsOverride?.staff?.[i]?.costRate}`}
+                          onBlur={e => setStaffRate(i, "costRate", e.target.value)}
+                          className="rate-input"
+                          style={{ border: r.costRate !== def.staff[i].costRate ? "1px solid #93c5fd" : "1px solid #d1d5db" }} />
+                        <span style={{ fontSize: 10, color: "#9ca3af", marginLeft: 2 }}>/day</span>
+                      </td>
+                      <td style={{ padding: "5px 8px", textAlign: "right", fontWeight: 600, color: "#1B4332" }}>{fmt(r.feeAmt)}</td>
+                      <td style={{ padding: "5px 8px", textAlign: "right", fontWeight: 600, color: "#6b7280" }}>{fmt(r.costAmt)}</td>
+                    </tr>
+                  ))}
+                  {params.kitsPerSite > 0 && (
+                    <tr style={{ borderTop: "1px solid #f3f4f6" }}>
+                      <td style={{ padding: "5px 8px 5px 0", color: "#374151" }}>eDNA Kits</td>
+                      <td style={{ padding: "5px 8px", textAlign: "right", color: "#6b7280", fontSize: 11 }}>
+                        {nm.effectiveKitsTotal} kits{kitDiscRate2 > 0 ? ` (−${Math.round(kitDiscRate2*100)}%)` : ""}
+                      </td>
+                      <td style={{ padding: "5px 8px", textAlign: "right" }}>
+                        <input type="number" defaultValue={params.kitFee} key={`kf_${productId}_${paramsOverride?.kitFee}`}
+                          onBlur={e => setParam("kitFee", e.target.value)} className="rate-input"
+                          style={{ border: params.kitFee !== def.kitFee ? "1px solid #93c5fd" : "1px solid #d1d5db" }} />
+                        <span style={{ fontSize: 10, color: "#9ca3af", marginLeft: 2 }}>/kit</span>
+                      </td>
+                      <td style={{ padding: "5px 8px", textAlign: "right" }}>
+                        <input type="number" defaultValue={params.kitCost} key={`kc_${productId}_${paramsOverride?.kitCost}`}
+                          onBlur={e => setParam("kitCost", e.target.value)} className="rate-input"
+                          style={{ border: params.kitCost !== def.kitCost ? "1px solid #93c5fd" : "1px solid #d1d5db" }} />
+                        <span style={{ fontSize: 10, color: "#9ca3af", marginLeft: 2 }}>/kit</span>
+                      </td>
+                      <td style={{ padding: "5px 8px", textAlign: "right", fontWeight: 600, color: "#1B4332" }}>{fmt(Math.round(kitFeeAmt))}</td>
+                      <td style={{ padding: "5px 8px", textAlign: "right", fontWeight: 600, color: "#6b7280" }}>{fmt(kitCostAmt)}</td>
+                    </tr>
+                  )}
+                  <tr style={{ borderTop: "1px solid #f3f4f6" }}>
+                    <td style={{ padding: "5px 8px 5px 0", color: "#374151" }}>Platform</td>
+                    <td style={{ padding: "5px 8px", textAlign: "right", color: "#6b7280", fontSize: 11 }}>{n} sites</td>
+                    <td style={{ padding: "5px 8px", textAlign: "right" }}>
+                      <input type="number" defaultValue={params.platformFee} key={`pf_${productId}_${paramsOverride?.platformFee}`}
+                        onBlur={e => setParam("platformFee", e.target.value)} className="rate-input"
+                        style={{ border: params.platformFee !== def.platformFee ? "1px solid #93c5fd" : "1px solid #d1d5db" }} />
+                      <span style={{ fontSize: 10, color: "#9ca3af", marginLeft: 2 }}>/site</span>
+                    </td>
+                    <td style={{ padding: "5px 8px", textAlign: "right" }}>
+                      <input type="number" defaultValue={params.platformCost} key={`pc_${productId}_${paramsOverride?.platformCost}`}
+                        onBlur={e => setParam("platformCost", e.target.value)} className="rate-input"
+                        style={{ border: params.platformCost !== def.platformCost ? "1px solid #93c5fd" : "1px solid #d1d5db" }} />
+                      <span style={{ fontSize: 10, color: "#9ca3af", marginLeft: 2 }}>/site</span>
+                    </td>
+                    <td style={{ padding: "5px 8px", textAlign: "right", fontWeight: 600, color: "#1B4332" }}>{fmt(platFeeAmt)}</td>
+                    <td style={{ padding: "5px 8px", textAlign: "right", fontWeight: 600, color: "#6b7280" }}>{fmt(platCostAmt)}</td>
+                  </tr>
+                </tbody>
+                <tfoot>
+                  <tr style={{ borderTop: "2px solid #d1d5db", background: "#f9fafb" }}>
+                    <td colSpan={4} style={{ padding: "6px 8px 6px 0", fontWeight: 700, color: "#374151", fontSize: 12 }}>Z_base (pre-scale)</td>
+                    <td style={{ padding: "6px 8px", textAlign: "right", fontWeight: 700, color: "#1B4332", fontSize: 13 }}>{fmt(Math.round(totalFeeComp))}</td>
+                    <td style={{ padding: "6px 8px", textAlign: "right", fontWeight: 700, color: "#6b7280", fontSize: 13 }}>{fmt(Math.round(totalCostComp))}</td>
+                  </tr>
+                  <tr style={{ background: "#f0fdf4" }}>
+                    <td colSpan={4} style={{ padding: "6px 8px 6px 0", fontWeight: 700, color: "#374151", fontSize: 12 }}>
+                      × Scale factor ({nm.scaleFactor.toFixed(4)})
+                    </td>
+                    <td style={{ padding: "6px 8px", textAlign: "right", fontWeight: 700, color: "#1B4332", fontSize: 14 }}>{fmt(nm.fee)}</td>
+                    <td style={{ padding: "6px 8px", textAlign: "right", fontWeight: 700, color: "#6b7280", fontSize: 13 }}>{fmt(nm.cost)} <span style={{ fontSize: 10, color: "#9ca3af" }}>(no scale)</span></td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+
+            {/* ── Scaling logic ────────────────────────────────────────────── */}
+            <div style={{ borderTop: "1px solid #f3f4f6", paddingTop: 12, marginBottom: 0 }}>
+              <div style={{ fontSize: 11, color: "#374151", fontWeight: 700, marginBottom: 8, textTransform: "uppercase", letterSpacing: ".06em" }}>
+                Log-scale pricing parameters
+              </div>
+              <div style={{ display: "flex", gap: 24, flexWrap: "wrap", alignItems: "flex-start" }}>
+                <div>
+                  <div style={{ fontSize: 11, color: "#6b7280", marginBottom: 4 }}>Growth rate (≤25 sites)</div>
+                  <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12 }}>
+                    <input type="number" step="0.01" defaultValue={params.growth} key={`g_${productId}_${paramsOverride?.growth}`}
+                      onBlur={e => setParam("growth", e.target.value)} className="rate-input"
+                      style={{ width: 72, border: params.growth !== def.growth ? "1px solid #93c5fd" : "1px solid #d1d5db" }} />
+                    <span style={{ fontSize: 11, color: "#6b7280" }}>
+                      Fee = Z_base × (1 + <em>g</em> × ln(N))
+                    </span>
+                  </div>
+                </div>
+                <div>
+                  <div style={{ fontSize: 11, color: "#6b7280", marginBottom: 4 }}>Discount rate (&gt;25 sites)</div>
+                  <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12 }}>
+                    <input type="number" step="0.01" defaultValue={params.discount} key={`d_${productId}_${paramsOverride?.discount}`}
+                      onBlur={e => setParam("discount", e.target.value)} className="rate-input"
+                      style={{ width: 72, border: params.discount !== def.discount ? "1px solid #93c5fd" : "1px solid #d1d5db" }} />
+                    <span style={{ fontSize: 11, color: "#6b7280" }}>
+                      Fee = Z_base × (1 + <em>g</em>×ln(25) + <em>d</em>×ln(N−24))
+                    </span>
+                  </div>
+                </div>
+                <div style={{ fontSize: 11, color: "#9ca3af", background: "#f9fafb", border: "1px solid #f3f4f6", borderRadius: 5, padding: "6px 10px", maxWidth: 240 }}>
+                  Cost is not scaled — only fee is multiplied by the scale factor. Margin = (fee−cost)/fee.
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+    </div>
+  );
+}
+
+// ── Linear override panel ──────────────────────────────────────────────────────
+function LinearPanel({ feeTiers, setFeeTiers, costTiers, setCostTiers, sites, productId, haPerSite, paramsOverride, kitsTotal, globalStaffRates }) {
+  const feeRate  = parseFloat(feeTiers[0]?.rate)  || 0;
+  const costRate = parseFloat(costTiers[0]?.rate) || 0;
+  const handleReset = () => {
+    const params = mergeParams(productId, paramsOverride, globalStaffRates);
+    const nm = calcNMStandard(params, sites, haPerSite, kitsTotal);
+    setFeeTiers([newTier(Math.round(nm.fee  / nm.n))]);
+    setCostTiers([newTier(Math.round(nm.cost / nm.n))]);
+  };
+  return (
+    <div style={{ background: "white", border: "1px solid #e5e7eb", borderRadius: 8, padding: "14px" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+        <span style={{ fontSize: 11, color: "#6b7280", textTransform: "uppercase", letterSpacing: ".06em" }}>Custom linear rate (£ per site)</span>
+        <button onClick={handleReset}
+          style={{ fontSize: 11, color: "#52B788", background: "none", border: "1px solid #52B788", borderRadius: 4, padding: "2px 8px", cursor: "pointer" }}>
+          ↺ Reset to NM Standard
+        </button>
+      </div>
+      <div style={{ display: "flex", gap: 24, flexWrap: "wrap" }}>
+        <div>
+          <div style={{ fontSize: 11, color: "#9ca3af", marginBottom: 4 }}>Fee per site (£)</div>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <input type="number" value={feeTiers[0]?.rate || ""} min={0} placeholder="0"
+              onChange={e => setFeeTiers(t => [{ ...t[0], rate: e.target.value }, ...t.slice(1)])}
+              style={{ width: 100, border: "1px solid #d1d5db", borderRadius: 6, padding: "5px 8px", fontSize: 13, textAlign: "right" }} />
+            <span style={{ fontSize: 12, color: "#9ca3af" }}>× {sites} = <strong style={{ color: "#1B4332" }}>{fmt(feeRate * sites)}</strong></span>
+          </div>
+        </div>
+        <div>
+          <div style={{ fontSize: 11, color: "#9ca3af", marginBottom: 4 }}>Cost per site (£)</div>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <input type="number" value={costTiers[0]?.rate || ""} min={0} placeholder="0"
+              onChange={e => setCostTiers(t => [{ ...t[0], rate: e.target.value }, ...t.slice(1)])}
+              style={{ width: 100, border: "1px solid #d1d5db", borderRadius: 6, padding: "5px 8px", fontSize: 13, textAlign: "right" }} />
+            <span style={{ fontSize: 12, color: "#9ca3af" }}>× {sites} = <strong style={{ color: "#6b7280" }}>{fmt(costRate * sites)}</strong></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── Tiered panel ───────────────────────────────────────────────────────────────
+function TieredPanel({ feeTiers, setFeeTiers, costTiers, setCostTiers, sites, productId, haPerSite, paramsOverride, kitsTotal, globalStaffRates }) {
+  const handleReset = () => {
+    const params = mergeParams(productId, paramsOverride, globalStaffRates);
+    const nm = calcNMStandard(params, sites, haPerSite, kitsTotal);
+    setFeeTiers([newTier(Math.round(nm.fee  / nm.n))]);
+    setCostTiers([newTier(Math.round(nm.cost / nm.n))]);
+  };
+  const TierEditor = ({ tiers, setTiers, label, accentColor }) => {
+    const addTier    = () => setTiers(t => [...t, newTier(0)]);
+    const removeTier = id => setTiers(t => t.filter(x => x.id !== id));
+    const updateTier = (id, key, val) => setTiers(t => t.map(x => x.id === id ? { ...x, [key]: val } : x));
+    const sorted = [...tiers].sort((a, b) => (a.upTo === "" ? Infinity : +a.upTo) - (b.upTo === "" ? Infinity : +b.upTo));
+    return (
+      <div style={{ flex: 1, minWidth: 200, background: "white", border: "1px solid #e5e7eb", borderRadius: 8, padding: "12px 14px" }}>
+        <div style={{ fontSize: 11, color: "#6b7280", textTransform: "uppercase", letterSpacing: ".06em", marginBottom: 8 }}>{label}</div>
+        <table className="tier-table">
+          <thead><tr><th>Up to (sites)</th><th>£ per site</th><th></th></tr></thead>
+          <tbody>
+            {tiers.map((tier, i) => {
+              const prevUpTo = i === 0 ? 0 : (sorted[i-1]?.upTo !== "" ? +sorted[i-1].upTo : 0);
+              return (
+                <tr key={tier.id}>
+                  <td>
+                    <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+                      <span style={{ fontSize: 11, color: "#9ca3af", minWidth: 28 }}>{prevUpTo+1}–</span>
+                      <input type="number" value={tier.upTo} placeholder="∞" onChange={e => updateTier(tier.id,"upTo",e.target.value)} className="tier-input" style={{ width: 60 }} />
+                    </div>
+                  </td>
+                  <td><input type="number" value={tier.rate} onChange={e => updateTier(tier.id,"rate",e.target.value)} className="tier-input" /></td>
+                  <td>{tiers.length > 1 && <button onClick={() => removeTier(tier.id)} style={{ background:"none",border:"none",cursor:"pointer",color:"#d1d5db",fontSize:16,padding:"0 4px" }}>×</button>}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        <button onClick={addTier} style={{ marginTop:6,fontSize:11,color:accentColor,background:"none",border:`1px solid ${accentColor}`,borderRadius:4,padding:"2px 10px",cursor:"pointer" }}>+ Add tier</button>
+        <div style={{ marginTop:6,fontSize:12,color:"#9ca3af" }}>Total: <strong style={{ color:"#111827" }}>{fmt(scaledTiered(tiers, sites))}</strong></div>
+      </div>
+    );
+  };
+  return (
+    <div>
+      <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 8 }}>
+        <button onClick={handleReset} style={{ fontSize: 11, color: "#52B788", background: "none", border: "1px solid #52B788", borderRadius: 4, padding: "2px 8px", cursor: "pointer" }}>↺ Reset to NM Standard</button>
+      </div>
+      <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
+        <TierEditor tiers={feeTiers}  setTiers={setFeeTiers}  label="Client Fee (£/site)"      accentColor="#1B4332" />
+        <TierEditor tiers={costTiers} setTiers={setCostTiers} label="Delivery Cost (£/site)"   accentColor="#6b7280" />
+      </div>
+    </div>
+  );
+}
+
+// ── Main App ───────────────────────────────────────────────────────────────────
+function App() {
+  const [s, setS] = useState(getDefaults());
+  const [tab, setTab] = useState("builder");
+  const [newCustom, setNewCustom] = useState({ label: "", fee: 0, cost: 0 });
+
+  const upd     = (key, val) => setS(prev => ({ ...prev, [key]: val }));
+  const updProd = useCallback((id, patch) =>
+    setS(prev => ({ ...prev, products: { ...prev.products, [id]: { ...prev.products[id], ...patch } } })), []);
+  const updProdTiers = useCallback((id, key, fn) =>
+    setS(prev => ({ ...prev, products: { ...prev.products, [id]: { ...prev.products[id], [key]: fn(prev.products[id][key]) } } })), []);
+
+  const reset = () => { if (window.confirm("Reset all inputs to defaults?")) setS(getDefaults()); };
+
+  const exportEstimate = () => {
+    const blob = new Blob([JSON.stringify(s, null, 2)], { type: "application/json" });
+    const url  = URL.createObjectURL(blob);
+    const a    = document.createElement("a");
+    a.href = url;
+    a.download = `${(s.projectName || "estimate").replace(/\s+/g,"-")}-${new Date().toISOString().slice(0,10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const importEstimate = (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = ev => {
+      try {
+        const parsed = JSON.parse(ev.target.result);
+        setS({ ...getDefaults(), ...parsed });
+        alert("Estimate loaded successfully.");
+      } catch { alert("Could not read file — make sure it is a valid estimate JSON."); }
+    };
+    reader.readAsText(file);
+    e.target.value = "";
+  };
+  const t = calcAll(s);
+
+  const Tb = ({ id, label }) => (
+    <button onClick={() => setTab(id)} style={{
+      padding: "8px 22px", borderRadius: 8, border: "none", cursor: "pointer", fontSize: 14, fontWeight: 500,
+      background: tab === id ? "#1B4332" : "white", color: tab === id ? "white" : "#374151",
+      boxShadow: tab === id ? "none" : "0 1px 3px rgba(0,0,0,0.1)",
+    }}>{label}</button>
+  );
+
+  return (
+    <div style={{ maxWidth: 980, margin: "0 auto", padding: 24 }}>
+
+      {/* ── Header ── */}
+      <div style={{ background: "#1B4332", borderRadius: 12, padding: "22px 28px", marginBottom: 18, color: "white" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap" }}>
+          <div style={{ flex: 1 }}>
+            <div style={{ fontSize: 10, letterSpacing: ".12em", textTransform: "uppercase", opacity: .55, marginBottom: 5 }}>NatureMetrics · Pricing Estimator</div>
+            <input value={s.projectName} onChange={e => upd("projectName", e.target.value)}
+              style={{ fontSize: 21, fontWeight: 700, background: "transparent", border: "none", color: "white", outline: "none", width: "100%", maxWidth: 380 }} />
+            <div>
+              <input value={s.clientName} onChange={e => upd("clientName", e.target.value)} placeholder="Client name…"
+                style={{ fontSize: 13, background: "transparent", border: "none", color: "rgba(255,255,255,.6)", outline: "none", marginTop: 3 }} />
+            </div>
+          </div>
+          <div style={{ textAlign: "right" }}>
+            <div style={{ fontSize: 10, opacity: .55, letterSpacing: ".08em", marginBottom: 3 }}>TOTAL FEE TO CLIENT</div>
+            <div style={{ fontSize: 32, fontWeight: 700, lineHeight: 1 }}>{fmt(t.totalFee)}</div>
+            <div style={{ fontSize: 11, opacity: .6, marginTop: 4 }}>
+              Cost to NM: {fmt(t.totalCost)} · Margin: <span style={{ color: t.margin >= MIN_MARGIN ? "#86efac" : "#fca5a5" }}>{pct(t.margin)}</span>
+            </div>
+          </div>
+        </div>
+        <div style={{ display: "flex", gap: 7, marginTop: 15, flexWrap: "wrap" }}>
+          {t.prodLines.filter(l => l.fee > 0).map(l => {
+            const p = PRODUCTS.find(x => x.id === l.id);
+            const m = l.fee > 0 ? (l.fee - l.cost) / l.fee : 0;
+            return (
+              <div key={l.id} style={{ background: "rgba(255,255,255,.13)", borderRadius: 20, padding: "3px 12px", fontSize: 12 }}>
+                {p.label}: <strong>{fmt(l.fee)}</strong> <span style={{ opacity: .7, fontSize: 11 }}>({pct(m)})</span>
+              </div>
+            );
+          })}
+          {t.prodDiscount > 0 && <div style={{ background: "rgba(255,220,50,.2)", borderRadius: 20, padding: "3px 12px", fontSize: 12 }}>Bundle −{fmt(t.prodDiscount)}</div>}
+        </div>
+      </div>
+
+      {/* ── Toolbar ── */}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14, gap: 8, flexWrap: "wrap" }} className="no-print">
+        <div style={{ display: "flex", gap: 4 }}><Tb id="builder" label="Builder" /><Tb id="summary" label="Quote Summary" /></div>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <button onClick={exportEstimate} style={{ padding: "7px 14px", borderRadius: 8, border: "1px solid #d1d5db", background: "white", cursor: "pointer", fontSize: 13, color: "#374151" }} title="Save estimate as a JSON file to reload later">↓ Save</button>
+          <label style={{ padding: "7px 14px", borderRadius: 8, border: "1px solid #d1d5db", background: "white", cursor: "pointer", fontSize: 13, color: "#374151", display: "inline-block" }} title="Load a previously saved estimate">
+            ↑ Load
+            <input type="file" accept=".json" onChange={importEstimate} style={{ display: "none" }} />
+          </label>
+          <button onClick={() => window.print()} style={{ padding: "7px 14px", borderRadius: 8, border: "1px solid #d1d5db", background: "white", cursor: "pointer", fontSize: 13, color: "#374151" }}>Print / PDF</button>
+          <button onClick={reset} style={{ padding: "7px 14px", borderRadius: 8, border: "1px solid #d1d5db", background: "white", cursor: "pointer", fontSize: 13, color: "#6b7280" }}>Reset</button>
+        </div>
+      </div>
+
+      {/* ══ BUILDER ══ */}
+      {tab === "builder" && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+
+          {/* Global defaults */}
+          <div className="card" style={{ padding: "14px 20px" }}>
+            <div style={{ fontSize: 11, color: "#9ca3af", textTransform: "uppercase", letterSpacing: ".07em", marginBottom: 10 }}>
+              Global Defaults (used when no product-level override is set)
+            </div>
+            <div style={{ display: "flex", gap: 20, flexWrap: "wrap", alignItems: "center" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <span style={{ fontSize: 13, color: "#374151" }}>Sites</span>
+                <NumIn value={s.gSites} onChange={v => upd("gSites", v === "" ? 1 : v)} width={72} />
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <span style={{ fontSize: 13, color: "#374151" }}>Ha / site</span>
+                <NumIn value={s.gHectares} onChange={v => upd("gHectares", v === "" ? 0 : v)} width={90} />
+                {s.gHectares > 0 &&
+                  <span style={{ fontSize: 11, color: "#6b7280" }}>→ {kitsFromHectares(s.gHectares)} kits/site for sampled products</span>}
+              </div>
+              {!(s.gHectares > 0) && (
+                <div style={{ fontSize: 11, color: "#6b7280", background: "#eff6ff", border: "1px solid #bfdbfe", borderRadius: 5, padding: "3px 10px" }}>
+                  ℹ Enter hectares per site to calculate sample requirements for Species & Ecosystem Insights
+                </div>
+              )}
+            </div>
+
+            {/* ── Default day rates ─────────────────────────────────────────── */}
+            <div style={{ marginTop: 14, borderTop: "1px solid #f3f4f6", paddingTop: 12 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                <button onClick={() => upd("globalRatesOpen", !s.globalRatesOpen)}
+                  style={{ background: "none", border: "none", cursor: "pointer", fontSize: 12, color: "#374151", fontWeight: 600, padding: 0, display: "flex", alignItems: "center", gap: 5 }}>
+                  {s.globalRatesOpen ? "▲" : "▼"} Default staff day rates
+                </button>
+                {s.globalStaffRates !== null && (
+                  <span style={{ fontSize: 11, color: "#f59e0b", background: "#fffbeb", border: "1px solid #fde68a", borderRadius: 4, padding: "1px 7px" }}>modified</span>
+                )}
+                {s.globalStaffRates !== null && (
+                  <button onClick={() => upd("globalStaffRates", null)}
+                    style={{ fontSize: 11, color: "#dc2626", background: "none", border: "1px solid #fca5a5", borderRadius: 4, padding: "1px 7px", cursor: "pointer" }}>
+                    ↺ Reset to NM defaults
+                  </button>
+                )}
+              </div>
+
+              {s.globalRatesOpen && (() => {
+                const gr = s.globalStaffRates || {};
+                const setRate = (label, field, val) => {
+                  const current = s.globalStaffRates || {};
+                  upd("globalStaffRates", {
+                    ...current,
+                    [label]: { ...(current[label] || {}), [field]: parseFloat(val) || 0 },
+                  });
+                };
+                return (
+                  <div style={{ marginTop: 10 }}>
+                    <div style={{ fontSize: 11, color: "#9ca3af", marginBottom: 8 }}>
+                      These rates apply to all products. Per-product overrides (in each product's Configure panel) take priority.
+                    </div>
+                    <table style={{ borderCollapse: "collapse", fontSize: 12 }}>
+                      <thead>
+                        <tr style={{ color: "#9ca3af", fontSize: 11 }}>
+                          <th style={{ textAlign: "left", padding: "3px 16px 5px 0", fontWeight: 500, minWidth: 130 }}>Role</th>
+                          <th style={{ textAlign: "right", padding: "3px 12px 5px", fontWeight: 500 }}>Fee / day</th>
+                          <th style={{ textAlign: "right", padding: "3px 12px 5px", fontWeight: 500 }}>Cost / day</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {STAFF_ROLES_DEFAULT.map(role => {
+                          const effectiveFee  = gr[role.label]?.feeRate  ?? role.feeRate;
+                          const effectiveCost = gr[role.label]?.costRate ?? role.costRate;
+                          const feeChanged  = gr[role.label]?.feeRate  !== undefined;
+                          const costChanged = gr[role.label]?.costRate !== undefined;
+                          return (
+                            <tr key={role.label} style={{ borderTop: "1px solid #f3f4f6" }}>
+                              <td style={{ padding: "5px 16px 5px 0", color: "#374151", fontWeight: 500 }}>{role.label}</td>
+                              <td style={{ padding: "5px 12px", textAlign: "right" }}>
+                                <input type="number" min={0}
+                                  defaultValue={effectiveFee}
+                                  key={`gfee_${role.label}_${effectiveFee}`}
+                                  onBlur={e => setRate(role.label, "feeRate", e.target.value)}
+                                  className="rate-input"
+                                  style={{ border: feeChanged ? "1px solid #93c5fd" : "1px solid #d1d5db" }} />
+                                <span style={{ fontSize: 10, color: "#9ca3af", marginLeft: 2 }}>/day</span>
+                              </td>
+                              <td style={{ padding: "5px 12px", textAlign: "right" }}>
+                                <input type="number" min={0}
+                                  defaultValue={effectiveCost}
+                                  key={`gcost_${role.label}_${effectiveCost}`}
+                                  onBlur={e => setRate(role.label, "costRate", e.target.value)}
+                                  className="rate-input"
+                                  style={{ border: costChanged ? "1px solid #93c5fd" : "1px solid #d1d5db" }} />
+                                <span style={{ fontSize: 10, color: "#9ca3af", marginLeft: 2 }}>/day</span>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                );
+              })()}
+            </div>
+          </div>
+
+          {/* CORE Products */}
+          <div className="card" style={{ overflow: "hidden" }}>
+            <div style={{ background: "#2D6A4F", padding: "10px 20px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <span style={{ color: "white", fontWeight: 600, fontSize: 14 }}>CORE Products</span>
+              <div style={{ display: "flex", gap: 20, color: "rgba(255,255,255,.9)", fontSize: 13 }}>
+                <span>Fee: <strong>{fmt(t.prodFeeNet)}</strong></span>
+                <span>Cost: <strong>{fmt(t.rawCost)}</strong></span>
+                <span>Margin: <strong style={{ color: t.rawCost > 0 && t.prodFeeNet > 0 ? ((t.prodFeeNet - t.rawCost) / t.prodFeeNet >= MIN_MARGIN ? "#86efac" : "#fca5a5") : "rgba(255,255,255,.6)" }}>
+                  {t.prodFeeNet > 0 ? pct((t.prodFeeNet - t.rawCost) / t.prodFeeNet) : "—"}
+                </strong></span>
+              </div>
+            </div>
+
+            {!PRODUCTS.some(p => s.products[p.id].on) && (
+              <div style={{ padding: "20px 24px", display: "flex", alignItems: "flex-start", gap: 14, background: "#f0fdf4", borderBottom: "1px solid #f3f4f6" }}>
+                <div style={{ fontSize: 22, lineHeight: 1 }}>👇</div>
+                <div>
+                  <div style={{ fontWeight: 600, color: "#1B4332", fontSize: 14, marginBottom: 4 }}>Start here — tick the products for this proposal</div>
+                  <div style={{ fontSize: 12, color: "#6b7280", lineHeight: 1.6 }}>
+                    1. Set <strong>Sites</strong> and <strong>Ha / site</strong> in Global Defaults above &nbsp;·&nbsp;
+                    2. Tick the products below to include them &nbsp;·&nbsp;
+                    3. Open <strong>▼ Configure</strong> on any product to adjust pricing, kits, or discounts
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {PRODUCTS.map((p, pi) => {
+              const cfg       = s.products[p.id];
+              const sites     = Math.max(1, cfg.sites    !== "" ? +cfg.sites    : +s.gSites    || 1);
+              const haPerSite = cfg.hectares !== "" ? +cfg.hectares : +s.gHectares || 0;
+              const line      = t.prodLines.find(l => l.id === p.id);
+              const lineFee   = line?.fee   || 0;
+              const lineCost  = line?.cost  || 0;
+              const lineMargin = lineFee > 0 ? (lineFee - lineCost) / lineFee : 0;
+
+              const switchMode = (newMode) => {
+                const params = mergeParams(p.id, cfg.paramsOverride, s.globalStaffRates);
+                const nm = calcNMStandard(params, sites, haPerSite);
+                updProd(p.id, {
+                  pricingMode: newMode,
+                  feeTiers:  [newTier(Math.round(nm.fee  / nm.n))],
+                  costTiers: [newTier(Math.round(nm.cost / nm.n))],
+                });
+              };
+
+              return (
+                <div key={p.id} style={{ borderTop: pi > 0 ? "1px solid #f3f4f6" : "none" }}>
+                  {/* product row */}
+                  <div style={{ display: "flex", alignItems: "center", padding: "12px 20px", gap: 12, opacity: cfg.on ? 1 : .5 }}>
+                    <input type="checkbox" checked={cfg.on}
+                      onChange={e => updProd(p.id, { on: e.target.checked, open: e.target.checked ? cfg.open : false })} />
+                    <div style={{ flex: 1 }}>
+                      <div style={{ fontSize: 14, fontWeight: 500, color: "#111827" }}>{p.label}</div>
+                      <div style={{ fontSize: 11, color: "#9ca3af" }}>{p.desc}</div>
+                    </div>
+                    {cfg.on && (
+                      <div style={{ fontSize: 12, color: "#6b7280", textAlign: "right", minWidth: 70 }}>
+                        {sites} site{sites !== 1 ? "s" : ""}
+                        {cfg.sites !== "" && <div style={{ fontSize: 10, color: "#52B788" }}>custom</div>}
+                        {haPerSite > 0 && p.usesKits && <div style={{ fontSize: 10, color: "#1d4ed8" }}>{haPerSite.toFixed(0)} ha/site → {kitsFromHectares(haPerSite)} kits</div>}
+                      </div>
+                    )}
+                    {cfg.on && (
+                      <div style={{ display: "flex", gap: 12, alignItems: "center", fontSize: 13 }}>
+                        <div style={{ textAlign: "right" }}>
+                          <div style={{ fontWeight: 600, color: "#1B4332" }}>{fmt(lineFee)}</div>
+                          <div style={{ fontSize: 11, color: "#9ca3af" }}>fee</div>
+                        </div>
+                        <div style={{ textAlign: "right" }}>
+                          <div style={{ fontWeight: 600, color: "#6b7280" }}>{fmt(lineCost)}</div>
+                          <div style={{ fontSize: 11, color: "#9ca3af" }}>cost</div>
+                        </div>
+                        <div style={{ textAlign: "right", minWidth: 52 }}>
+                          <div style={{ fontWeight: 700, color: marginColor(lineMargin) }}>{pct(lineMargin)}</div>
+                          <div style={{ fontSize: 11, color: "#9ca3af" }}>margin</div>
+                        </div>
+                        <div style={{ width: 1, background: "#e5e7eb", alignSelf: "stretch" }} />
+                        <div style={{ textAlign: "right", minWidth: 56 }}>
+                          <div style={{ fontWeight: 600, color: "#374151" }}>{sites > 0 ? fmt2(lineFee / sites) : "—"}</div>
+                          <div style={{ fontSize: 11, color: "#9ca3af" }}>£/site</div>
+                        </div>
+                        {haPerSite > 0 && (
+                          <div style={{ textAlign: "right", minWidth: 56 }}>
+                            <div style={{ fontWeight: 600, color: "#374151" }}>{fmt2(lineFee / (sites * haPerSite))}</div>
+                            <div style={{ fontSize: 11, color: "#9ca3af" }}>£/ha</div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                    {cfg.on && (
+                      <button onClick={() => updProd(p.id, { open: !cfg.open })}
+                        style={{ background: "none", border: "1px solid #e5e7eb", borderRadius: 6, padding: "4px 10px", cursor: "pointer", fontSize: 12, color: "#6b7280", whiteSpace: "nowrap" }}>
+                        {cfg.open ? "▲ Less" : "▼ Configure"}
+                      </button>
+                    )}
+                  </div>
+
+                  {/* expanded config */}
+                  {cfg.on && cfg.open && (
+                    <div style={{ background: "#f9fafb", borderTop: "1px solid #f3f4f6", padding: "16px 20px 18px" }}>
+
+                      {/* volume */}
+                      <div style={{ display: "flex", gap: 20, marginBottom: 14, flexWrap: "wrap", alignItems: "center" }}>
+                        <div style={{ fontSize: 11, color: "#9ca3af", textTransform: "uppercase", letterSpacing: ".07em", width: "100%" }}>Volume for this product</div>
+                        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                          <span style={{ fontSize: 13, color: "#374151" }}>Sites</span>
+                          <input type="number" value={cfg.sites} placeholder={`${s.gSites} (global)`} min={1}
+                            onChange={e => updProd(p.id, { sites: e.target.value })}
+                            style={{ width: 110, border: "1px solid #d1d5db", borderRadius: 6, padding: "5px 8px", fontSize: 13, textAlign: "right", background: cfg.sites !== "" ? "#fff" : "#f3f4f6" }} />
+                          {cfg.sites !== "" && <button onClick={() => updProd(p.id, { sites: "" })} style={{ fontSize: 11, color: "#52B788", background: "none", border: "none", cursor: "pointer", textDecoration: "underline" }}>use global</button>}
+                        </div>
+                        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                          <span style={{ fontSize: 13, color: "#374151" }}>Ha / site</span>
+                          <input type="number" value={cfg.hectares} placeholder={`${s.gHectares || "0"} (global)`} min={0}
+                            onChange={e => updProd(p.id, { hectares: e.target.value })}
+                            style={{ width: 110, border: "1px solid #d1d5db", borderRadius: 6, padding: "5px 8px", fontSize: 13, textAlign: "right", background: cfg.hectares !== "" ? "#fff" : "#f3f4f6" }} />
+                          {cfg.hectares !== "" && <button onClick={() => updProd(p.id, { hectares: "" })} style={{ fontSize: 11, color: "#52B788", background: "none", border: "none", cursor: "pointer", textDecoration: "underline" }}>use global</button>}
+                          {p.usesKits && haPerSite > 0 && (
+                            <span style={{ fontSize: 11, color: "#1d4ed8", background: "#eff6ff", border: "1px solid #bfdbfe", borderRadius: 4, padding: "2px 7px" }}>
+                              → {kitsFromHectares(haPerSite)} kits/site
+                            </span>
+                          )}
+                          {p.usesKits && !haPerSite && (
+                            <span style={{ fontSize: 11, color: "#6b7280", background: "#f3f4f6", borderRadius: 4, padding: "2px 7px" }}>
+                              Enter ha/site to calculate sample count
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Product-level discount */}
+                      <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 14, flexWrap: "wrap" }}>
+                        <span style={{ fontSize: 11, color: "#9ca3af", textTransform: "uppercase", letterSpacing: ".07em" }}>Product discount</span>
+                        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                          <input type="number" min={0} max={100} step={0.5}
+                            value={cfg.productDiscountPct || ""}
+                            placeholder="0"
+                            onChange={e => updProd(p.id, { productDiscountPct: e.target.value === "" ? 0 : parseFloat(e.target.value) || 0 })}
+                            style={{ width: 72, border: (cfg.productDiscountPct || 0) > 0 ? "1px solid #f59e0b" : "1px solid #d1d5db", borderRadius: 6, padding: "5px 8px", fontSize: 13, textAlign: "right",
+                              background: (cfg.productDiscountPct || 0) > 0 ? "#fffbeb" : "white" }} />
+                          <span style={{ fontSize: 13, color: "#6b7280" }}>% off product fee</span>
+                          {(cfg.productDiscountPct || 0) > 0 && (
+                            <>
+                              <span style={{ fontSize: 12, color: "#92400e", background: "#fef3c7", border: "1px solid #fcd34d", borderRadius: 4, padding: "2px 8px" }}>
+                                saves {fmt(Math.round((line?.feeBeforeProdDisc || lineFee / (1 - (cfg.productDiscountPct||0)/100)) * (cfg.productDiscountPct||0) / 100))}
+                              </span>
+                              <button onClick={() => updProd(p.id, { productDiscountPct: 0 })}
+                                style={{ fontSize: 11, color: "#d97706", background: "none", border: "1px solid #fcd34d", borderRadius: 4, padding: "2px 7px", cursor: "pointer" }}>✕ Clear</button>
+                            </>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* pricing mode toggle */}
+                      <div style={{ display: "flex", alignItems: "center", gap: 16, marginBottom: 12, flexWrap: "wrap" }}>
+                        <span style={{ fontSize: 11, color: "#9ca3af", textTransform: "uppercase", letterSpacing: ".07em" }}>Pricing mode</span>
+                        {[
+                          { id: "nm_standard", label: "Standard pricing" },
+                          { id: "linear",      label: "Linear (rate × sites)" },
+                          { id: "tiered",      label: "Custom tiers" },
+                        ].map(opt => (
+                          <label key={opt.id} style={{ display: "flex", alignItems: "center", gap: 5, cursor: "pointer", fontSize: 13,
+                            color: cfg.pricingMode === opt.id ? "#1B4332" : "#6b7280",
+                            fontWeight: cfg.pricingMode === opt.id ? 600 : 400 }}>
+                            <input type="radio" name={`pm_${p.id}`} checked={cfg.pricingMode === opt.id}
+                              onChange={() => cfg.pricingMode !== opt.id && (opt.id === "nm_standard" ? updProd(p.id, { pricingMode: "nm_standard" }) : switchMode(opt.id))} />
+                            {opt.label}
+                          </label>
+                        ))}
+                      </div>
+
+                      {/* pricing panel */}
+                      {cfg.pricingMode === "nm_standard" ? (
+                        <NmStandardPanel
+                          productId={p.id} sites={sites} haPerSite={haPerSite}
+                          paramsOpen={cfg.paramsOpen}
+                          setParamsOpen={v => updProd(p.id, { paramsOpen: v })}
+                          paramsOverride={cfg.paramsOverride}
+                          setParamsOverride={v => updProd(p.id, { paramsOverride: v })}
+                          kitsTotal={cfg.kitsTotal}
+                          setKitsTotal={v => updProd(p.id, { kitsTotal: v })}
+                          kitTypeRows={cfg.kitTypeRows}
+                          setKitTypeRows={v => updProd(p.id, { kitTypeRows: v })}
+                          globalStaffRates={s.globalStaffRates}
+                        />
+                      ) : cfg.pricingMode === "linear" ? (
+                        <LinearPanel
+                          feeTiers={cfg.feeTiers}  setFeeTiers={fn => updProdTiers(p.id, "feeTiers",  fn)}
+                          costTiers={cfg.costTiers} setCostTiers={fn => updProdTiers(p.id, "costTiers", fn)}
+                          sites={sites} productId={p.id} haPerSite={haPerSite} paramsOverride={cfg.paramsOverride}
+                          kitsTotal={cfg.kitsTotal} globalStaffRates={s.globalStaffRates}
+                        />
+                      ) : (
+                        <TieredPanel
+                          feeTiers={cfg.feeTiers}  setFeeTiers={fn => updProdTiers(p.id, "feeTiers",  fn)}
+                          costTiers={cfg.costTiers} setCostTiers={fn => updProdTiers(p.id, "costTiers", fn)}
+                          sites={sites} productId={p.id} haPerSite={haPerSite} paramsOverride={cfg.paramsOverride}
+                          kitsTotal={cfg.kitsTotal} globalStaffRates={s.globalStaffRates}
+                        />
+                      )}
+
+                      {/* margin summary */}
+                      <div style={{ marginTop: 12, display: "flex", gap: 20, fontSize: 13, alignItems: "center", flexWrap: "wrap" }}>
+                        <span style={{ color: "#9ca3af" }}>This product:</span>
+                        <span>Fee <strong>{fmt(lineFee)}</strong>
+                          {(line?.prodDiscPct || 0) > 0 && (
+                            <span style={{ fontSize: 11, color: "#d97706", marginLeft: 4 }}>
+                              ({line.prodDiscPct}% disc, was {fmt(line.feeBeforeProdDisc)})
+                            </span>
+                          )}
+                        </span>
+                        <span>Cost <strong>{fmt(lineCost)}</strong></span>
+                        <span>Contribution <strong>{fmt(lineFee - lineCost)}</strong></span>
+                        {lineFee > 0 && <span style={{ fontSize: 11, color: "#6b7280" }}>({fmt2(lineFee / sites)}/site effective)</span>}
+                        <span className="tag" style={{ background: lineMargin >= MIN_MARGIN ? "#dcfce7" : "#fef2f2", color: marginColor(lineMargin) }}>
+                          {pct(lineMargin)} margin {lineMargin < MIN_MARGIN ? "⚠ below 40% floor" : "✓"}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+
+            {/* bundle discount notice */}
+            {t.selCount >= 2 && (
+              <div style={{ padding: "9px 20px", background: t.prodDiscount > 0 ? "#f0fdf4" : "#fffbeb", borderTop: "1px solid #f3f4f6", fontSize: 13 }}>
+                {t.prodDiscount > 0
+                  ? <span style={{ color: "#166534" }}>✓ {t.selCount}-product bundle discount ({pct(t.discRate)}) applied: <strong>−{fmt(t.prodDiscount)}</strong></span>
+                  : t.rawFee < 50000
+                    ? <span style={{ color: "#92400e" }}>Bundle discount available when product total ≥ £50k (currently {fmt(t.rawFee)})</span>
+                    : <span style={{ color: "#92400e" }}>⚠ Bundle discount capped — would breach 40% margin floor</span>}
+              </div>
+            )}
+          </div>
+
+          {/* Staff */}
+          <div className="card" style={{ overflow: "hidden" }}>
+            <div style={{ background: "#40916C", padding: "10px 20px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <div>
+                <span style={{ color: "white", fontWeight: 600, fontSize: 14 }}>Staff Support Time</span>
+                <div style={{ fontSize: 11, color: "rgba(255,255,255,.6)", marginTop: 1 }}>Additional billable days outside standard product delivery — e.g. workshops, advisory, bespoke reporting</div>
+              </div>
+              <div style={{ display: "flex", gap: 16, fontSize: 13, color: "rgba(255,255,255,.9)" }}>
+                <span>Fee: <strong>{fmt(t.staffFee)}</strong></span>
+                <span>Cost: <strong>{fmt(t.staffCost)}</strong></span>
+                {t.staffFee > 0 && <span>Margin: <strong>{pct((t.staffFee - t.staffCost) / t.staffFee)}</strong></span>}
+              </div>
+            </div>
+            <table style={{ width: "100%", borderCollapse: "collapse" }}>
+              <thead><tr style={{ fontSize: 11, color: "#9ca3af", textTransform: "uppercase", letterSpacing: ".05em" }}>
+                <th style={{ padding: "8px 20px", textAlign: "left", fontWeight: 500 }}>Role</th>
+                <th style={{ padding: "8px 12px", textAlign: "right", fontWeight: 500, width: 90 }}>Days</th>
+                <th style={{ padding: "8px 12px", textAlign: "right", fontWeight: 500, width: 100 }}>Fee/day</th>
+                <th style={{ padding: "8px 12px", textAlign: "right", fontWeight: 500, width: 100 }}>Cost/day</th>
+                <th style={{ padding: "8px 12px", textAlign: "right", fontWeight: 500, width: 90 }}>Fee total</th>
+                <th style={{ padding: "8px 12px", textAlign: "right", fontWeight: 500, width: 90 }}>Cost total</th>
+                <th style={{ padding: "8px 16px", textAlign: "right", fontWeight: 500, width: 70 }}>Margin</th>
+              </tr></thead>
+              <tbody>
+                {STAFF.map(r => {
+                  const days = s.staff[r.id] || 0;
+                  const rFee  = r.feeDay  * days;
+                  const rCost = r.costDay * days;
+                  const rMgn  = rFee > 0 ? (rFee - rCost) / rFee : 0;
+                  return (
+                    <tr key={r.id} style={{ borderTop: "1px solid #f3f4f6", opacity: days > 0 ? 1 : .5 }}>
+                      <td style={{ padding: "9px 20px", fontSize: 13, color: "#111827" }}>{r.label}</td>
+                      <td style={{ padding: "9px 12px", textAlign: "right" }}>
+                        <input type="number" value={days} min={0}
+                          onChange={e => upd("staff", { ...s.staff, [r.id]: parseFloat(e.target.value)||0 })}
+                          style={{ width: 70, border: "1px solid #d1d5db", borderRadius: 6, padding: "4px 7px", fontSize: 13, textAlign: "right" }} />
+                      </td>
+                      <td style={{ padding: "9px 12px", textAlign: "right", fontSize: 12, color: "#6b7280" }}>{fmt(r.feeDay)}</td>
+                      <td style={{ padding: "9px 12px", textAlign: "right", fontSize: 12, color: "#6b7280" }}>{fmt(r.costDay)}</td>
+                      <td style={{ padding: "9px 12px", textAlign: "right", fontSize: 13, fontWeight: 600, color: days > 0 ? "#1B4332" : "#d1d5db" }}>{days > 0 ? fmt(rFee) : "—"}</td>
+                      <td style={{ padding: "9px 12px", textAlign: "right", fontSize: 13, color: days > 0 ? "#6b7280" : "#d1d5db" }}>{days > 0 ? fmt(rCost) : "—"}</td>
+                      <td style={{ padding: "9px 16px", textAlign: "right", fontSize: 13, fontWeight: 600, color: days > 0 ? marginColor(rMgn) : "#d1d5db" }}>{days > 0 ? pct(rMgn) : "—"}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Bespoke */}
+          <div className="card" style={{ overflow: "hidden" }}>
+            <div style={{ background: "#52B788", padding: "10px 20px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <span style={{ color: "white", fontWeight: 600, fontSize: 14 }}>Bespoke Add-ons</span>
+              <div style={{ display: "flex", gap: 16, fontSize: 13, color: "rgba(255,255,255,.9)" }}>
+                <span>Fee: <strong>{fmt(t.bespFee + t.custFee)}</strong></span>
+                <span>Cost: <strong>{fmt(t.bespCost + t.custCost)}</strong></span>
+              </div>
+            </div>
+            <table style={{ width: "100%", borderCollapse: "collapse" }}>
+              <thead><tr style={{ fontSize: 11, color: "#9ca3af", textTransform: "uppercase", letterSpacing: ".05em" }}>
+                <th style={{ padding: "8px 20px", textAlign: "left", fontWeight: 500 }}>Item</th>
+                <th style={{ padding: "8px 12px", textAlign: "right", fontWeight: 500, width: 80 }}>Qty</th>
+                <th style={{ padding: "8px 12px", textAlign: "right", fontWeight: 500, width: 90 }}>Fee/unit</th>
+                <th style={{ padding: "8px 12px", textAlign: "right", fontWeight: 500, width: 90 }}>Cost/unit</th>
+                <th style={{ padding: "8px 12px", textAlign: "right", fontWeight: 500, width: 80 }}>Disc %</th>
+                <th style={{ padding: "8px 12px", textAlign: "right", fontWeight: 500, width: 90 }}>Fee total</th>
+                <th style={{ padding: "8px 12px", textAlign: "right", fontWeight: 500, width: 90 }}>Cost total</th>
+                <th style={{ padding: "8px 16px", textAlign: "right", fontWeight: 500, width: 70 }}>Margin</th>
+                <th style={{ width: 28 }}></th>
+              </tr></thead>
+              <tbody>
+                {BESPOKE.map(b => {
+                  const qty  = s.bespoke[b.id] || 0;
+                  const ov   = s.bespokeOverrides?.[b.id] || {};
+                  // _v is a version counter incremented on each per-line reset to force input remount
+                  const _v   = ov._v || 0;
+                  const feeU = ov.feeUnit  !== undefined ? ov.feeUnit  : b.feeUnit;
+                  const costU= ov.costUnit !== undefined ? ov.costUnit : b.costUnit;
+                  const disc = ov.discountPct || 0;
+                  const effFeeU = feeU * (1 - disc / 100);
+                  const bFee   = Math.round(effFeeU * qty);
+                  const bCost  = costU * qty;
+                  const bMgn   = bFee > 0 ? (bFee - bCost) / bFee : 0;
+                  const isModified = ov.feeUnit !== undefined || ov.costUnit !== undefined || disc > 0;
+                  const setOv = (field, val) => upd("bespokeOverrides", { ...s.bespokeOverrides, [b.id]: { ...ov, [field]: val } });
+                  // Reset this line: clear all overrides; increment _v so inputs remount with default values
+                  const resetOv = () => upd("bespokeOverrides", { ...s.bespokeOverrides, [b.id]: { _v: _v + 1 } });
+                  return (
+                    <tr key={b.id} style={{ borderTop: "1px solid #f3f4f6", opacity: qty > 0 ? 1 : .55 }}>
+                      <td style={{ padding: "9px 20px", fontSize: 13, color: "#111827" }}>
+                        {b.label}
+                        {isModified && <span style={{ fontSize: 10, color: "#1d4ed8", marginLeft: 5 }}>●</span>}
+                      </td>
+                      <td style={{ padding: "7px 12px", textAlign: "right" }}>
+                        <input type="number" value={qty} min={0}
+                          onChange={e => upd("bespoke", { ...s.bespoke, [b.id]: parseFloat(e.target.value)||0 })}
+                          style={{ width: 65, border: "1px solid #d1d5db", borderRadius: 6, padding: "4px 7px", fontSize: 13, textAlign: "right" }} />
+                      </td>
+                      <td style={{ padding: "7px 12px", textAlign: "right" }}>
+                        {/* key includes _v so remounts when per-line reset is clicked */}
+                        <input type="number" min={0} defaultValue={feeU} key={`bfee_${b.id}_${_v}`}
+                          onBlur={e => setOv("feeUnit", parseFloat(e.target.value) || 0)}
+                          style={{ width: 75, border: ov.feeUnit !== undefined ? "1px solid #93c5fd" : "1px solid #d1d5db", borderRadius: 5, padding: "3px 6px", fontSize: 12, textAlign: "right" }} />
+                      </td>
+                      <td style={{ padding: "7px 12px", textAlign: "right" }}>
+                        <input type="number" min={0} defaultValue={costU} key={`bcost_${b.id}_${_v}`}
+                          onBlur={e => setOv("costUnit", parseFloat(e.target.value) || 0)}
+                          style={{ width: 75, border: ov.costUnit !== undefined ? "1px solid #93c5fd" : "1px solid #d1d5db", borderRadius: 5, padding: "3px 6px", fontSize: 12, textAlign: "right" }} />
+                      </td>
+                      <td style={{ padding: "7px 12px", textAlign: "right" }}>
+                        <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 2 }}>
+                          <input type="number" min={0} max={100} step={0.5} value={disc || ""}
+                            placeholder="0"
+                            onChange={e => setOv("discountPct", parseFloat(e.target.value) || 0)}
+                            style={{ width: 52, border: disc > 0 ? "1px solid #f59e0b" : "1px solid #d1d5db", borderRadius: 5, padding: "3px 5px", fontSize: 12, textAlign: "right",
+                              background: disc > 0 ? "#fffbeb" : "white" }} />
+                          <span style={{ fontSize: 11, color: "#9ca3af" }}>%</span>
+                        </div>
+                      </td>
+                      <td style={{ padding: "7px 12px", textAlign: "right", fontSize: 13, fontWeight: 600, color: qty > 0 ? "#1B4332" : "#d1d5db" }}>
+                        {qty > 0 ? <>{fmt(bFee)}{disc > 0 && <div style={{ fontSize: 10, color: "#d97706" }}>−{disc}%</div>}</> : "—"}
+                      </td>
+                      <td style={{ padding: "7px 12px", textAlign: "right", fontSize: 13, color: qty > 0 ? "#6b7280" : "#d1d5db" }}>{qty > 0 ? fmt(bCost) : "—"}</td>
+                      <td style={{ padding: "7px 16px", textAlign: "right", fontSize: 13, fontWeight: 600, color: qty > 0 ? marginColor(bMgn) : "#d1d5db" }}>{qty > 0 ? pct(bMgn) : "—"}</td>
+                      <td style={{ padding: "7px 4px", textAlign: "center" }}>
+                        {isModified && (
+                          <button onClick={resetOv} title="Reset to defaults"
+                            style={{ background: "none", border: "1px solid #d1d5db", borderRadius: 4, cursor: "pointer", color: "#6b7280", fontSize: 11, padding: "1px 5px", lineHeight: 1.3 }}>↺</button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+                {s.custom.map(l => {
+                  const cMgn = l.fee > 0 ? (l.fee - (l.cost||0)) / l.fee : 0;
+                  return (
+                    <tr key={l.id} style={{ borderTop: "1px solid #f3f4f6" }}>
+                      <td style={{ padding: "9px 20px", fontSize: 13, color: "#111827" }}>{l.label}</td>
+                      <td style={{ padding: "9px 12px", textAlign: "right", color: "#9ca3af", fontSize: 12 }}>1</td>
+                      <td style={{ padding: "9px 12px", textAlign: "right", fontSize: 12, color: "#6b7280" }}>{fmt(l.fee)}</td>
+                      <td style={{ padding: "9px 12px", textAlign: "right", fontSize: 12, color: "#6b7280" }}>{fmt(l.cost||0)}</td>
+                      <td style={{ padding: "9px 12px", textAlign: "right", fontSize: 13, fontWeight: 600, color: "#1B4332" }}>{fmt(l.fee)}</td>
+                      <td style={{ padding: "9px 12px", textAlign: "right", fontSize: 13, color: "#6b7280" }}>{fmt(l.cost||0)}</td>
+                      <td style={{ padding: "9px 16px", textAlign: "right" }}>
+                        <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 6 }}>
+                          <span style={{ fontSize: 13, fontWeight: 600, color: marginColor(cMgn) }}>{pct(cMgn)}</span>
+                          <button onClick={() => upd("custom", s.custom.filter(x => x.id !== l.id))}
+                            style={{ background: "none", border: "none", cursor: "pointer", color: "#d1d5db", fontSize: 16, padding: 0 }}>×</button>
+                        </div>
+                      </td>
+                      <td></td>
+                    </tr>
+                  );
+                })}
+                <tr style={{ borderTop: "1px dashed #e5e7eb", background: "#fafafa" }} className="no-print">
+                  <td style={{ padding: "7px 20px" }}>
+                    <input value={newCustom.label} onChange={e => setNewCustom(c => ({ ...c, label: e.target.value }))}
+                      placeholder="+ Custom line item…"
+                      style={{ width: "100%", background: "transparent", border: "none", outline: "none", fontSize: 13, color: "#9ca3af" }} />
+                  </td>
+                  <td></td>
+                  <td style={{ padding: "7px 12px" }}>
+                    <input type="number" value={newCustom.fee} onChange={e => setNewCustom(c => ({ ...c, fee: parseFloat(e.target.value)||0 }))} placeholder="Fee"
+                      style={{ width: 90, border: "1px solid #e5e7eb", borderRadius: 4, padding: "3px 6px", fontSize: 12, textAlign: "right" }} />
+                  </td>
+                  <td style={{ padding: "7px 12px" }}>
+                    <input type="number" value={newCustom.cost} onChange={e => setNewCustom(c => ({ ...c, cost: parseFloat(e.target.value)||0 }))} placeholder="Cost"
+                      style={{ width: 90, border: "1px solid #e5e7eb", borderRadius: 4, padding: "3px 6px", fontSize: 12, textAlign: "right" }} />
+                  </td>
+                  <td colSpan={3} style={{ padding: "7px 16px", textAlign: "right" }}>
+                    <button onClick={() => { if (!newCustom.label.trim()) return; upd("custom", [...s.custom, { ...newCustom, id: Date.now() }]); setNewCustom({ label: "", fee: 0, cost: 0 }); }}
+                      style={{ fontSize: 11, color: "#52B788", background: "none", border: "1px solid #52B788", borderRadius: 4, padding: "2px 10px", cursor: "pointer", fontWeight: 600 }}>Add</button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          {/* Notes */}
+          <div className="card" style={{ padding: "14px 20px" }}>
+            <div style={{ fontSize: 11, color: "#9ca3af", textTransform: "uppercase", letterSpacing: ".07em", marginBottom: 7 }}>Notes / Assumptions</div>
+            <textarea value={s.notes} onChange={e => upd("notes", e.target.value)}
+              placeholder="e.g. Prices exclude VAT. Travel TBC. Assumes standard site access."
+              style={{ width: "100%", minHeight: 56, border: "none", outline: "none", resize: "vertical", fontSize: 13, color: "#374151", fontFamily: "inherit", lineHeight: 1.6 }} />
+          </div>
+
+          {/* Active discounts summary */}
+          {(() => {
+            const discounts = [];
+            t.prodLines.filter(l => l.fee > 0).forEach(l => {
+              const p   = PRODUCTS.find(x => x.id === l.id);
+              const cfg = s.products[l.id];
+              if ((cfg.productDiscountPct || 0) > 0) {
+                discounts.push({ label: p.label + " — product discount", pct: cfg.productDiscountPct + "%", saving: fmt(l.feeBeforeProdDisc - l.fee), color: "#d97706" });
+              }
+              if (l.nm && l.nm.kitTotalDisc > 0 && p.usesKits) {
+                const extraPct = (mergeParams(l.id, cfg.paramsOverride, s.globalStaffRates).kitDiscountExtra || 0);
+                const label = extraPct > 0
+                  ? `${p.label} kits — ${pct(l.nm.kitVolDisc)} vol + ${extraPct}% extra`
+                  : `${p.label} kits — volume discount`;
+                discounts.push({ label, pct: pct(l.nm.kitTotalDisc), saving: null, color: "#1d4ed8" });
+              }
+            });
+            if (t.prodDiscount > 0) {
+              discounts.push({ label: `${t.selCount}-product bundle discount`, pct: pct(t.discRate), saving: fmt(t.prodDiscount), color: "#166534" });
+            }
+            if (!discounts.length) return null;
+            return (
+              <div className="card" style={{ padding: "12px 20px" }}>
+                <div style={{ fontSize: 11, color: "#9ca3af", textTransform: "uppercase", letterSpacing: ".07em", marginBottom: 8 }}>Active discounts</div>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  {discounts.map((d, i) => (
+                    <div key={i} style={{ display: "flex", alignItems: "center", gap: 6, background: "#f9fafb", border: "1px solid #e5e7eb", borderRadius: 6, padding: "5px 12px", fontSize: 12 }}>
+                      <span style={{ fontWeight: 700, color: d.color }}>{d.pct}</span>
+                      <span style={{ color: "#374151" }}>{d.label}</span>
+                      {d.saving && <span style={{ color: d.color, fontWeight: 600 }}>= −{d.saving}</span>}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* Total bar */}
+          {(() => {
+            const activeProdLines = t.prodLines.filter(l => l.fee > 0);
+            const activeSiteCounts = activeProdLines.map(l => l.sites);
+            const allSameSites = activeSiteCounts.length > 0 && activeSiteCounts.every(x => x === activeSiteCounts[0]);
+            const refSites = allSameSites ? activeSiteCounts[0] : (+s.gSites || 0);
+            const refHa    = +s.gHectares || 0;
+            return (
+              <div className="card" style={{ padding: "14px 20px", display: "flex", alignItems: "center", gap: 20, flexWrap: "wrap" }}>
+                <div style={{ display: "flex", gap: 20, flex: 1, flexWrap: "wrap", alignItems: "center" }}>
+                  <div><span style={{ fontSize: 11, color: "#9ca3af" }}>Products </span><strong>{fmt(t.rawFee)}</strong>{t.prodDiscount > 0 && <span style={{ color: "#166534", fontSize: 11 }}> −{fmt(t.prodDiscount)}</span>}</div>
+                  <div><span style={{ fontSize: 11, color: "#9ca3af" }}>Staff </span><strong>{fmt(t.staffFee)}</strong></div>
+                  <div><span style={{ fontSize: 11, color: "#9ca3af" }}>Bespoke </span><strong>{fmt(t.bespFee + t.custFee)}</strong></div>
+                  <div style={{ color: "#9ca3af", fontSize: 12 }}>|</div>
+                  <div><span style={{ fontSize: 11, color: "#9ca3af" }}>Total cost </span><strong style={{ color: "#6b7280" }}>{fmt(t.totalCost)}</strong></div>
+                  <div>
+                    <span style={{ fontSize: 11, color: "#9ca3af" }}>Margin </span>
+                    <strong style={{ color: marginColor(t.margin) }}>{pct(t.margin)}</strong>
+                    {t.margin < MIN_MARGIN && t.totalFee > 0 && <span style={{ color: "#dc2626", fontSize: 11 }}> ⚠ below 40% floor</span>}
+                  </div>
+                  {refSites > 0 && t.totalFee > 0 && (
+                    <>
+                      <div style={{ color: "#9ca3af", fontSize: 12 }}>|</div>
+                      <div><span style={{ fontSize: 11, color: "#9ca3af" }}>£/site </span><strong style={{ color: "#374151" }}>{fmt2(t.totalFee / refSites)}</strong></div>
+                      {refHa > 0 && <div><span style={{ fontSize: 11, color: "#9ca3af" }}>£/ha </span><strong style={{ color: "#374151" }}>{fmt2(t.totalFee / (refSites * refHa))}</strong></div>}
+                    </>
+                  )}
+                </div>
+                <div style={{ background: "#1B4332", color: "white", borderRadius: 8, padding: "8px 18px", whiteSpace: "nowrap" }}>
+                  <span style={{ fontSize: 11, opacity: .7 }}>Total (excl. VAT) </span>
+                  <span style={{ fontWeight: 700, fontSize: 17 }}>{fmt(t.totalFee)}</span>
+                </div>
+              </div>
+            );
+          })()}
+        </div>
+      )}
+
+      {/* ══ QUOTE SUMMARY ══ */}
+      {tab === "summary" && (
+        <div className="card" style={{ padding: 32, maxWidth: 580 }}>
+          <div style={{ marginBottom: 22 }}>
+            <div style={{ fontSize: 20, fontWeight: 700, color: "#1B4332" }}>{s.projectName || "Untitled Project"}</div>
+            {s.clientName && <div style={{ fontSize: 13, color: "#6b7280", marginTop: 2 }}>Prepared for: {s.clientName}</div>}
+            <div style={{ fontSize: 11, color: "#9ca3af", marginTop: 4 }}>
+              {new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}
+              {s.gSites > 0 && ` · ${s.gSites} site${s.gSites !== 1 ? "s" : ""}${s.gHectares > 0 ? ` · ${s.gHectares.toLocaleString()} ha/site` : ""}`}
+            </div>
+          </div>
+          <table style={{ width: "100%", borderCollapse: "collapse", marginBottom: 18 }}>
+            <thead><tr style={{ borderBottom: "2px solid #e5e7eb" }}>
+              <th style={{ padding: "7px 0", textAlign: "left", fontSize: 11, color: "#9ca3af", textTransform: "uppercase", letterSpacing: ".05em", fontWeight: 500 }}>Product / Service</th>
+              <th style={{ padding: "7px 0", textAlign: "right", fontSize: 11, color: "#9ca3af", textTransform: "uppercase", letterSpacing: ".05em", fontWeight: 500 }}>Fee</th>
+            </tr></thead>
+            <tbody>
+              {t.prodLines.filter(l => l.fee > 0).map(l => {
+                const p   = PRODUCTS.find(x => x.id === l.id);
+                const cfg = s.products[l.id];
+                const sites = Math.max(1, cfg.sites !== "" ? +cfg.sites : +s.gSites || 1);
+                const modeLabel = cfg.pricingMode === "nm_standard" ? "NM Standard" : cfg.pricingMode === "tiered" ? "tiered" : "custom";
+                const perSite = l.fee / sites;
+                return (
+                  <tr key={l.id} style={{ borderBottom: "1px solid #f9fafb" }}>
+                    <td style={{ padding: "9px 0", fontSize: 14, color: "#374151" }}>
+                      {p.label}
+                      <span style={{ fontSize: 11, color: "#9ca3af", marginLeft: 8 }}>{sites} site{sites !== 1 ? "s" : ""} · {modeLabel} · {fmt2(perSite)}/site</span>
+                    </td>
+                    <td style={{ padding: "9px 0", textAlign: "right", fontSize: 14, fontWeight: 500 }}>{fmt(l.fee)}</td>
+                  </tr>
+                );
+              })}
+              {t.prodDiscount > 0 && (
+                <tr style={{ borderBottom: "1px solid #f9fafb" }}>
+                  <td style={{ padding: "9px 0", fontSize: 14, color: "#166534" }}>Bundle discount ({pct(t.discRate)})</td>
+                  <td style={{ padding: "9px 0", textAlign: "right", fontSize: 14, fontWeight: 500, color: "#166534" }}>−{fmt(t.prodDiscount)}</td>
+                </tr>
+              )}
+              {STAFF.filter(r => (s.staff[r.id]||0) > 0).map(r => (
+                <tr key={r.id} style={{ borderBottom: "1px solid #f9fafb" }}>
+                  <td style={{ padding: "9px 0", fontSize: 14, color: "#374151" }}>
+                    {r.label} — support time <span style={{ fontSize: 11, color: "#9ca3af", marginLeft: 8 }}>{s.staff[r.id]} days</span>
+                  </td>
+                  <td style={{ padding: "9px 0", textAlign: "right", fontSize: 14, fontWeight: 500 }}>{fmt(r.feeDay * s.staff[r.id])}</td>
+                </tr>
+              ))}
+              {BESPOKE.filter(b => (s.bespoke[b.id]||0) > 0).map(b => {
+                const qty  = s.bespoke[b.id] || 0;
+                const ov   = s.bespokeOverrides?.[b.id] || {};
+                const feeU = ov.feeUnit !== undefined ? ov.feeUnit : b.feeUnit;
+                const disc = ov.discountPct || 0;
+                const lineFeeB = Math.round(feeU * (1 - disc / 100) * qty);
+                return (
+                  <tr key={b.id} style={{ borderBottom: "1px solid #f9fafb" }}>
+                    <td style={{ padding: "9px 0", fontSize: 14, color: "#374151" }}>
+                      {b.label} <span style={{ fontSize: 11, color: "#9ca3af", marginLeft: 8 }}>{qty} {b.unit}</span>
+                      {disc > 0 && <span style={{ fontSize: 10, color: "#d97706", marginLeft: 6 }}>{disc}% discount</span>}
+                    </td>
+                    <td style={{ padding: "9px 0", textAlign: "right", fontSize: 14, fontWeight: 500 }}>{fmt(lineFeeB)}</td>
+                  </tr>
+                );
+              })}
+              {s.custom.map(l => (
+                <tr key={l.id} style={{ borderBottom: "1px solid #f9fafb" }}>
+                  <td style={{ padding: "9px 0", fontSize: 14, color: "#374151" }}>{l.label}</td>
+                  <td style={{ padding: "9px 0", textAlign: "right", fontSize: 14, fontWeight: 500 }}>{fmt(l.fee)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div style={{ background: "#f9fafb", borderRadius: 8, padding: "10px 14px", marginBottom: 14, fontSize: 12 }}>
+            <div style={{ fontWeight: 600, fontSize: 10, textTransform: "uppercase", letterSpacing: ".07em", color: "#9ca3af", marginBottom: 6 }}>Internal — not for client</div>
+            <div style={{ display: "flex", gap: 20, flexWrap: "wrap" }}>
+              <span>Cost to NM: <strong style={{ color: "#374151" }}>{fmt(t.totalCost)}</strong></span>
+              <span>Gross margin: <strong style={{ color: marginColor(t.margin) }}>{pct(t.margin)}{t.margin < MIN_MARGIN && " ⚠"}</strong></span>
+            </div>
+          </div>
+          <div style={{ borderTop: "2px solid #e5e7eb", paddingTop: 14 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", background: "#1B4332", borderRadius: 8, padding: "14px 18px", color: "white" }}>
+              <span style={{ fontWeight: 700, fontSize: 16 }}>Total (excl. VAT)</span>
+              <span style={{ fontWeight: 700, fontSize: 21 }}>{fmt(t.totalFee)}</span>
+            </div>
+          </div>
+          {s.notes && (
+            <div style={{ marginTop: 16, padding: 14, background: "#f0fdf4", borderRadius: 8, borderLeft: "3px solid #52B788" }}>
+              <div style={{ fontSize: 10, color: "#9ca3af", textTransform: "uppercase", letterSpacing: ".07em", marginBottom: 5 }}>Notes</div>
+              <p style={{ fontSize: 13, color: "#6b7280", lineHeight: 1.6, whiteSpace: "pre-wrap" }}>{s.notes}</p>
+            </div>
+          )}
+          <div style={{ marginTop: 14, fontSize: 11, color: "#9ca3af", textAlign: "center" }}>All prices in GBP, exclude VAT · NatureMetrics Ltd · Valid 30 days from issue</div>
+        </div>
+      )}
+
+      <div style={{ marginTop: 24, textAlign: "center", fontSize: 10, color: "#d1d5db" }}>NatureMetrics Pricing Calculator · Internal use only</div>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+
+<!-- ── Password gate logic ────────────────────────────────────────────────── -->
+<script>
+  (function () {
+    var PASSWORD = "NMPricing2026";
+    var input   = document.getElementById("pw-input");
+    var btn     = document.getElementById("pw-btn");
+    var errEl   = document.getElementById("pw-error");
+    var overlay = document.getElementById("pw-overlay");
+    var root    = document.getElementById("root");
+
+    function attempt() {
+      if (input.value === PASSWORD) {
+        overlay.style.display = "none";
+        root.style.display    = "block";
+        input.value = "";
+      } else {
+        errEl.textContent = "Incorrect password — please try again.";
+        input.value = "";
+        input.focus();
+        input.style.borderColor = "#ef4444";
+        setTimeout(function () {
+          errEl.textContent = "";
+          input.style.borderColor = "";
+        }, 3000);
+      }
+    }
+
+    btn.addEventListener("click", attempt);
+    input.addEventListener("keydown", function (e) {
+      if (e.key === "Enter") attempt();
+    });
+    // Auto-focus the password field on load
+    window.addEventListener("load", function () { input.focus(); });
+  })();
+</script>
+</body>
+</html>
